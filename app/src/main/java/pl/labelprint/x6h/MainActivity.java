@@ -149,7 +149,6 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void send(String data,int delay){ui.post(()->MainActivity.this.send(data,delay));}
         @JavascriptInterface public void cancel(){cancelled=true;}
         @JavascriptInterface public void checkUpdate(){ui.post(()->{if(!sending)updates.check(true);else note("Najpierw zakończ drukowanie.");});}
-        @JavascriptInterface public void updateSettings(){ui.post(()->updates.settings());}
         @JavascriptInterface public void openBuilds(){ui.post(()->updates.openBuilds());}
     }
     @Override protected void onDestroy(){destroyed=true;connectionGeneration++;stopScan();closeGatt();executor.shutdownNow();if(updates!=null)updates.close();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}if(web!=null){web.removeJavascriptInterface("AndroidBLE");web.destroy();web=null;}super.onDestroy();}
