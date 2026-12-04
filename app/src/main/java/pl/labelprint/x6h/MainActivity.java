@@ -21,6 +21,8 @@ public class MainActivity extends Activity {
     private static final UUID SERVICE = uuid("ae30"), WRITE = uuid("ae01"), NOTIFY = uuid("ae02"), CCCD = uuid("2902");
     private static UUID uuid(String s){ return UUID.fromString("0000"+s+"-0000-1000-8000-00805f9b34fb"); }
     private WebView web;
+    private UpdateManager updates;
+    private boolean updateChecked;
     private BluetoothAdapter adapter;
     private volatile BluetoothGatt gatt;
     private volatile BluetoothGattCharacteristic write;
@@ -41,10 +43,12 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);
+        updates = new UpdateManager(this, status -> js("window.updateStatus("+JSONObject.quote(status)+")"));
         web.setBackgroundColor(0xffedf1f5);
         WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false); s.setAllowContentAccess(true);
         web.setWebViewClient(new WebViewClient(){
+            @Override public void onPageFinished(WebView v,String url){if(!updateChecked&&url.startsWith("https://labelprint.local/")){updateChecked=true;updates.check(false);}}
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r){ return true; }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 Uri u=r.getUrl(); if(!"https".equals(u.getScheme())||!"labelprint.local".equals(u.getHost())) return null;
@@ -67,6 +71,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(request==41&&fileCallback!=null){fileCallback.onReceiveValue(result==RESULT_OK&&data!=null&&data.getData()!=null?new Uri[]{data.getData()}:null);fileCallback=null;}
         if(request==42&&result==RESULT_OK)startScan();
+        if(request==43&&updates!=null)updates.installAfterPermission();
     }
     private void js(String script){ui.post(()->{if(!destroyed&&web!=null)web.evaluateJavascript(script,null);});}
     private void state(String text,boolean on){js("window.bleState("+JSONObject.quote(text)+","+on+")");}
@@ -143,6 +148,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void disconnect(){ui.post(()->{connectionGeneration++;stopScan();closeGatt();state("Rozłączona",false);});}
         @JavascriptInterface public void send(String data,int delay){ui.post(()->MainActivity.this.send(data,delay));}
         @JavascriptInterface public void cancel(){cancelled=true;}
+        @JavascriptInterface public void checkUpdate(){ui.post(()->{if(!sending)updates.check(true);else note("Najpierw zakończ drukowanie.");});}
+        @JavascriptInterface public void updateSettings(){ui.post(()->updates.settings());}
+        @JavascriptInterface public void openBuilds(){ui.post(()->updates.openBuilds());}
     }
-    @Override protected void onDestroy(){destroyed=true;connectionGeneration++;stopScan();closeGatt();executor.shutdownNow();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}if(web!=null){web.removeJavascriptInterface("AndroidBLE");web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;connectionGeneration++;stopScan();closeGatt();executor.shutdownNow();if(updates!=null)updates.close();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}if(web!=null){web.removeJavascriptInterface("AndroidBLE");web.destroy();web=null;}super.onDestroy();}
 }

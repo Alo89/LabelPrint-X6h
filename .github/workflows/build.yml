@@ -6,7 +6,10 @@ on:
       - 'app/**'
       - 'build.gradle'
       - 'settings.gradle'
+      - 'tests/**'
       - '.github/workflows/build.yml'
+permissions:
+  contents: read
 jobs:
   apk:
     runs-on: ubuntu-24.04
@@ -23,14 +26,45 @@ jobs:
         shell: bash
         run: |
           echo "Android SDK: $ANDROID_HOME"
-          ls "$ANDROID_HOME/platforms"
-          ls "$ANDROID_HOME/build-tools"
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
-      - name: Build with preinstalled SDK tools
-        run: gradle --version
-      - run: gradle --no-daemon :app:assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk LabelPrint-X6h-0.1.0.apk
+      - name: Editor tests
+        run: node tests/editor.cjs
+      - name: Build APK and verify signature
+        id: apk
+        env:
+          KEYSTORE_B64: ${{ secrets.LABELPRINT_KEYSTORE_B64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -nE "s/.*versionName '([^']+)'.*/\1/p" app/build.gradle)
+          code=$(sed -nE 's/.*versionCode ([0-9]+).*/\1/p' app/build.gradle)
+          test -n "$version"
+          test -n "$code"
+          if [ -n "$KEYSTORE_B64" ]; then
+            export LABELPRINT_KEYSTORE="$RUNNER_TEMP/labelprint-signing.p12"
+            umask 077
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$LABELPRINT_KEYSTORE"
+            trap 'rm -f "$LABELPRINT_KEYSTORE"' EXIT
+            gradle --no-daemon :app:assembleRelease
+            src=app/build/outputs/apk/release/app-release.apk
+            kind=signed
+          else
+            gradle --no-daemon :app:assembleDebug
+            src=app/build/outputs/apk/debug/app-debug.apk
+            kind=debug
+            echo "::warning::No persistent signing key configured. This APK is for manual testing, not in-app updates."
+          fi
+          apk="LabelPrint-X6h-$version.apk"
+          cp "$src" "$apk"
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          test -n "$signer"
+          "$signer" verify --verbose --print-certs "$apk"
+          sha256sum "$apk"
+          echo "name=LabelPrint-X6h-v$version-vc$code-$kind" >> "$GITHUB_OUTPUT"
+          echo "file=$apk" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: LabelPrint-X6h-0.1.0
-          path: LabelPrint-X6h-0.1.0.apk
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ steps.apk.outputs.file }}
+          if-no-files-found: error
+          retention-days: 90
