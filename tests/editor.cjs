@@ -62,3 +62,21 @@ assert.equal(mark.filter(f=>f[2]===0xa1||f[2]===0xa0).length,0);
 assert.equal(mark.find(f=>f[2]===0xbe)[6],0);
 assert.equal(mark.filter(f=>f[2]===0xa2&&f.slice(6,54).some(v=>v!==0)).length,2);
 console.log('PASS: optical scan dimensions and short eject pattern');
+
+const paper={gap:2,correction:0,scale:100,endFeed:7.5,paperCal:{exit:null}};
+const countRows=f=>f?f[6]+256*f[7]:0;
+for(const mode of ['gap','continuous']){
+  const d={...paper,mode};
+  assert.deepEqual(Array.from({length:3},(_,i)=>countRows(X6.spacing(d,i,3))),[16,16,60]);
+  assert.equal(countRows(X6.spacing(d,0,1)),60);
+  assert.equal(X6.retractStart(d)[2],0xa0);
+  assert.equal(countRows(X6.retractStart(d)),countRows(X6.spacing(d,2,3)));
+}
+const calibrated={...paper,scale:105,correction:.5,paperCal:{exit:12.25}};
+assert.equal(countRows(X6.spacing(calibrated,0,3)),21);
+assert.equal(countRows(X6.retractStart(calibrated)),countRows(X6.spacing(calibrated,2,3)));
+assert.equal(X6.effectiveExit(calibrated),12.25);
+assert.equal(X6.spacing({...paper,gap:0},0,3),null);
+assert.equal(X6.retractStart({...paper,endFeed:0}),null);
+assert.deepEqual(X6.copiesOf({text:'Jan;Kowalski',nr:5},3),Array.from({length:3},()=>({text:'Jan;Kowalski',nr:5})));
+console.log('PASS: copy spacing in both modes, matching retract/eject, fixed record repetition');

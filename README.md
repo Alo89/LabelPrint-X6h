@@ -1,6 +1,6 @@
 # LabelPrint X6h
 
-Android v0.2.4 – offline editor for X6h BLE thermal label printer.
+Android v0.2.5 – offline editor for X6h BLE thermal label printer.
 
 - 83 monochrome vector cliparts, 16 frame styles, 12 line styles.
 - Persistent selection and drag; tap list to lock, unlock to select on canvas.
@@ -16,3 +16,5 @@ Diagnostic mode: A1 single forward feed up to 1000 mm; experimental A0 reverse u
 Optical calibration: A3 byte 2 displayed in hex and decimal; median samples label/gap; automatic threshold; search rising then falling edge, adjustable signed offset; start/end marks and measured final eject feed. Optical alignment remains an explicit diagnostic test, not automatic series alignment. Launcher icon added.
 
 Automated optical scan (0.125–1 mm steps, 10–200 mm travel) displays sampled HEX/DEC signal, threshold, edge positions and median full-run lengths; incomplete edge runs excluded. Proposals require explicit apply. Exit calibration prints only eight A2 rows with two lines, default BE 00, no A1/A0. Actual motor motion must be verified on hardware.
+
+Repeat current preview (1–100 copies) independently of TXT series, preserving variable record and number. Gap plus correction between copies in both media modes; only effective final eject after last copy. Manual retract uses A0 with exactly the same calibrated or manual end-feed distance and scale. The paper tab displays the effective end-feed distance; editing overrides calibration.
