@@ -41,3 +41,13 @@ parse(reply.slice(0,5));assert.equal(got.length,0);parse(reply.slice(5));assert.
 const invalid=reply.slice();invalid[invalid.length-2]^=1;parse(invalid);parse(reply);assert.equal(got.length,2);assert.equal(bad.length,1);
 assert.match(html,/id="testFeed" value="20" min="-10" max="1000"/);
 console.log('PASS: forward/reverse, A3 query, status bits, split frames, invalid CRC and feed limits');
+
+assert.equal(X6.decodeStatus([0,0x16,0x25]).analog,22);
+assert.equal(X6.decodeStatus([0]).analog,null);
+assert.equal(X6.sensorThreshold(0x11,0x16),19.5);
+assert.equal(X6.sensorThreshold(17,17),null);
+assert.equal(X6.sensorThreshold(null,22),null);
+assert.equal(X6.edgePhase('seekGap',20,19.5),'seekLabel');
+assert.equal(X6.edgePhase('seekLabel',17,19.5),'done');
+assert.equal(X6.edgePhase('seekGap',17,19.5),'seekGap');
+console.log('PASS: analog sensor and optical edge state machine');
