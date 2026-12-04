@@ -51,3 +51,14 @@ assert.equal(X6.edgePhase('seekGap',20,19.5),'seekLabel');
 assert.equal(X6.edgePhase('seekLabel',17,19.5),'done');
 assert.equal(X6.edgePhase('seekGap',17,19.5),'seekGap');
 console.log('PASS: analog sensor and optical edge state machine');
+
+const trace=Array.from({length:141},(_,i)=>({mm:i*.5,value:((i*.5+7)%22)>=20?22:17}));
+const measurement=X6.analyzeScan(trace);
+assert.equal(measurement.reason,null);assert.equal(measurement.length,20);assert.equal(measurement.space,2);assert.equal(measurement.threshold,19.5);
+assert.equal(X6.analyzeScan(trace.map(p=>({...p,value:17}))).length,undefined);
+const mark=X6.markJob(3,384,0,8);
+assert.equal(mark.filter(f=>f[2]===0xa2).length,8);
+assert.equal(mark.filter(f=>f[2]===0xa1||f[2]===0xa0).length,0);
+assert.equal(mark.find(f=>f[2]===0xbe)[6],0);
+assert.equal(mark.filter(f=>f[2]===0xa2&&f.slice(6,54).some(v=>v!==0)).length,2);
+console.log('PASS: optical scan dimensions and short eject pattern');
