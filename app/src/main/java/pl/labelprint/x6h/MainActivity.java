@@ -143,10 +143,28 @@ public class MainActivity extends Activity {
             js("window.bleProgress("+total+","+total+")");for(int i=0;i<50;i++){check(source);Thread.sleep(100);}ok=true;msg="Wysłano dane; sprawdź wydruk (brak potwierdzenia zakończenia przez drukarkę).";
         }catch(Exception e){msg=e.getMessage()==null?e.toString():e.getMessage();if(!cancelled&&source==gatt)fail(source,"Rozłączono po błędzie transmisji");}finally{sending=false;done(ok,msg);}});
     }
+    // Short, serialized diagnostic writes do not impose the print job's 5 s completion delay.
+    private void diagnostic(String encoded){
+        if(sending||!ready||gatt==null){js("window.bleDiagDone(false,'Drukarka niedostępna lub zajęta')");return;}
+        final BluetoothGatt source=gatt;cancelled=false;sending=true;
+        executor.execute(()->{boolean ok=false;String msg="";
+            try{
+                byte[] f=Base64.decode(encoded,Base64.DEFAULT);
+                if(f.length<9||f.length>10||(f[0]&255)!=81||(f[1]&255)!=120||f[3]!=0)throw new IllegalArgumentException("Invalid diagnostic frame");
+                int cmd=f[2]&255,n=(f[4]&255)|((f[5]&255)<<8);
+                if(f.length!=n+8||(f[f.length-1]&255)!=255||crc(f,6,n)!=(f[f.length-2]&255))throw new IllegalArgumentException("CRC/długość ramki");
+                if(!((cmd==0xa3&&n==1&&f[6]==0)||(cmd==0xa1&&n==2)))throw new IllegalArgumentException("Unsupported diagnostic command");
+                if(cmd!=0xa3)waitReady(source);
+                chunk(source,f);ok=true;
+            }catch(Exception e){msg=e.getMessage()==null?"Błąd BLE":e.getMessage();if(!cancelled&&source==gatt)fail(source,"Rozłączono po błędzie diagnostyki");}
+            finally{sending=false;js("window.bleDiagDone("+ok+","+JSONObject.quote(msg)+")");}
+        });
+    }
     public final class Bridge {
         @JavascriptInterface public void connect(){ui.post(()->MainActivity.this.connect());}
         @JavascriptInterface public void disconnect(){ui.post(()->{connectionGeneration++;stopScan();closeGatt();state("Rozłączona",false);});}
         @JavascriptInterface public void send(String data,int delay){ui.post(()->MainActivity.this.send(data,delay));}
+        @JavascriptInterface public void diagnostic(String frame){ui.post(()->MainActivity.this.diagnostic(frame));}
         @JavascriptInterface public void cancel(){cancelled=true;}
         @JavascriptInterface public void checkUpdate(){ui.post(()->{if(!sending)updates.check(true);else note("Najpierw zakończ drukowanie.");});}
         @JavascriptInterface public void openBuilds(){ui.post(()->updates.openBuilds());}

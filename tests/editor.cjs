@@ -27,3 +27,17 @@ assert.equal(Object.keys(JSON.parse(art.slice('const artwork='.length,-1))).leng
 assert.match(html,/data-mode="gap"/);assert.match(html,/data-mode="continuous"/);
 assert.match(editor,/locked&&active\?active/);
 console.log('PASS: JS syntax, 8 variable field cases, continuous length, raster and clipart count');
+
+assert.deepEqual([...X6.move(800)], [...X6.frame(0xa1,[0x20,0x03])]);
+assert.deepEqual([...X6.move(-8)], [...X6.frame(0xa0,[8,0])]);
+assert.deepEqual([...X6.status()], [0x51,0x78,0xa3,0,1,0,0,0,255]);
+assert.equal(X6.decodeStatus([1,0x1b,0x25]).paperMissing,true);
+assert.equal(X6.decodeStatus([0,0x11,0x25]).paperMissing,false);
+assert.equal(X6.decodeStatus([0x8e]).busy,true);
+const got=[],bad=[];
+const parse=X6.parser(f=>got.push(f),f=>bad.push(f));
+const reply=X6.frame(0xa3,[1,0x1b,0x25]);reply[3]=1;
+parse(reply.slice(0,5));assert.equal(got.length,0);parse(reply.slice(5));assert.equal(got.length,1);assert.equal(got[0].data[0],1);
+const invalid=reply.slice();invalid[invalid.length-2]^=1;parse(invalid);parse(reply);assert.equal(got.length,2);assert.equal(bad.length,1);
+assert.match(html,/id="testFeed" value="20" min="-10" max="1000"/);
+console.log('PASS: forward/reverse, A3 query, status bits, split frames, invalid CRC and feed limits');

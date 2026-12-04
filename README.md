@@ -1,6 +1,6 @@
 # LabelPrint X6h
 
-Android v0.2.1 – offline editor for X6h BLE thermal label printer.
+Android v0.2.2 – offline editor for X6h BLE thermal label printer.
 
 - 83 monochrome vector cliparts, 16 frame styles, 12 line styles.
 - Persistent selection and drag; tap list to lock, unlock to select on canvas.
@@ -10,3 +10,5 @@ Android v0.2.1 – offline editor for X6h BLE thermal label printer.
 - Set repository Actions secret LABELPRINT_KEYSTORE_B64 (base64 of persistent PKCS12 key, alias labelprint, store/key password labelprint-keystore). Build release APK and publish it to GitHub Releases from main. Increase versionName and versionCode for each published update. Without secret builds a debug APK for manual testing only and never publishes it.
 - Android checks package, version and signer before opening the system installer. First transition from an ephemeral debug signing key may need reinstall; future stable-signed upgrades preserve data.
 - Real printer, Android update and sensor tests still required.
+
+Diagnostic mode: A1 single forward feed up to 1000 mm; experimental A0 reverse up to 10 mm; CRC-checked A3 query, 200 ms polling target, bounded incremental gap search. A3 bit meanings and A0 support require hardware validation; no automatic use in normal printing.
