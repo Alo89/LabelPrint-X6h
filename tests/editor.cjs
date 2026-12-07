@@ -116,3 +116,7 @@ assert.equal(api.printer.endFeed,7.5);
 assert.equal(api.printer.backFeed,6);
 assert.deepEqual(api.job([{text:'',nr:1},{text:'',nr:2}]).filter(f=>f[2]===0xa1).map(countRows),[24,60]);
 console.log('PASS: startup, project round-trip, independent printer settings and print spacing');
+
+assert.match(html,/\.align-buttons\{[^}]*flex-wrap:nowrap/);
+assert.match(editor,/align-lines align-/);
+console.log('PASS: compact horizontal alignment controls');
