@@ -38,6 +38,12 @@ public class MainActivity extends Activity {
     private byte[] incoming = new byte[0];
     private String deviceName = "X6h";
     private int connectionGeneration;
+    private boolean foreground, autoEnabled=true, manualStop, choosing, pageReady;
+    private String prefixes="x6h,mx01,yt01";
+    private final Runnable autoTick=new Runnable(){public void run(){if(destroyed)return;if(foreground&&pageReady&&autoEnabled&&!manualStop&&!choosing&&!sending&&gatt==null&&scanCallback==null&&adapter!=null){try{boolean ok=adapter.isEnabled();for(String p:permissions())ok&=checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED;if(ok)startScan();}catch(Exception ignored){}}ui.postDelayed(this,10000);}};
+    @Override protected void onResume(){super.onResume();foreground=true;ui.removeCallbacks(autoTick);ui.postDelayed(autoTick,1500);}
+    @Override protected void onPause(){foreground=false;ui.removeCallbacks(autoTick);if(scanCallback!=null){connectionGeneration++;stopScan();}super.onPause();}
+    private boolean compatible(String n,ScanResult r){if(n==null)return false;String lower=n.toLowerCase(Locale.ROOT);for(String p:prefixes.split(",")){String q=p.trim().toLowerCase(Locale.ROOT);if(!q.isEmpty()&&lower.startsWith(q))return true;}return false;}
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -48,7 +54,7 @@ public class MainActivity extends Activity {
         WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false); s.setAllowContentAccess(true);
         web.setWebViewClient(new WebViewClient(){
-            @Override public void onPageFinished(WebView v,String url){if(!updateChecked&&url.startsWith("https://labelprint.local/")){updateChecked=true;updates.check(false);}}
+            @Override public void onPageFinished(WebView v,String url){if(!updateChecked&&url.startsWith("https://labelprint.local/")){updateChecked=true;pageReady=true;updates.check(false);}}
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r){ return true; }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 Uri u=r.getUrl(); if(!"https".equals(u.getScheme())||!"labelprint.local".equals(u.getHost())) return null;
@@ -90,13 +96,13 @@ public class MainActivity extends Activity {
         if(destroyed||sending)return;
         stopScan();closeGatt();final int generation=++connectionGeneration;
         try{scanner=adapter.getBluetoothLeScanner();if(scanner==null)throw new IllegalStateException("Bluetooth wyłączony");
-            state("Szukam X6h…",false);final LinkedHashMap<String,BluetoothDevice> found=new LinkedHashMap<>();final LinkedHashMap<String,String> names=new LinkedHashMap<>();
+            state("Szukam drukarek…",false);final LinkedHashMap<String,BluetoothDevice> found=new LinkedHashMap<>();final LinkedHashMap<String,String> names=new LinkedHashMap<>();
             scanCallback=new ScanCallback(){
-                @Override public void onScanResult(int type,ScanResult r){ui.post(()->{if(generation!=connectionGeneration||scanCallback!=this)return;BluetoothDevice d=r.getDevice();String n=r.getScanRecord()==null?null:r.getScanRecord().getDeviceName();if(n==null){try{n=d.getName();}catch(Exception ignored){}}if(n!=null&&n.toLowerCase(Locale.ROOT).startsWith("x6h-")){found.put(d.getAddress(),d);names.put(d.getAddress(),n);}});}
+                @Override public void onScanResult(int type,ScanResult r){ui.post(()->{if(generation!=connectionGeneration||scanCallback!=this)return;BluetoothDevice d=r.getDevice();String n=r.getScanRecord()==null?null:r.getScanRecord().getDeviceName();if(n==null){try{n=d.getName();}catch(Exception ignored){}}if(compatible(n,r)){found.put(d.getAddress(),d);names.put(d.getAddress(),n);}});}
                 @Override public void onScanFailed(int code){ui.post(()->{if(generation==connectionGeneration){stopScan();connectionGeneration++;state("Błąd skanowania BLE: "+code,false);}});}
             };
             scanner.startScan(null,new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),scanCallback);
-            ui.postDelayed(()->{if(generation!=connectionGeneration||scanCallback==null||destroyed)return;stopScan();if(found.isEmpty()){state("Nie znaleziono X6h. Zamknij TinyPrint i sprawdź zasilanie.",false);return;}String[] addresses=found.keySet().toArray(new String[0]);String[] titles=new String[addresses.length];for(int i=0;i<addresses.length;i++)titles[i]=names.get(addresses[i])+"  "+addresses[i];new AlertDialog.Builder(this).setTitle("Wybierz drukarkę").setItems(titles,(dialog,index)->open(found.get(addresses[index]),names.get(addresses[index]))).setNegativeButton("Anuluj",(dialog,i)->state("Niepołączona",false)).setOnCancelListener(d->state("Niepołączona",false)).show();},5000);
+            ui.postDelayed(()->{if(generation!=connectionGeneration||scanCallback==null||destroyed)return;stopScan();if(found.isEmpty()){state("Nie znaleziono kompatybilnej drukarki. Zamknij TinyPrint / Fun Print i sprawdź zasilanie.",false);return;}String[] addresses=found.keySet().toArray(new String[0]);String[] titles=new String[addresses.length];for(int i=0;i<addresses.length;i++)titles[i]=names.get(addresses[i])+"  "+addresses[i];if(addresses.length==1){open(found.get(addresses[0]),names.get(addresses[0]));return;}choosing=true;new AlertDialog.Builder(this).setTitle("Wybierz drukarkę").setItems(titles,(dialog,index)->{choosing=false;open(found.get(addresses[index]),names.get(addresses[index]));}).setNegativeButton("Anuluj",(dialog,i)->{choosing=false;manualStop=true;state("Niepołączona",false);}).setOnCancelListener(d->{choosing=false;manualStop=true;state("Niepołączona",false);}).show();},5000);
         }catch(Exception e){stopScan();state("Skan: "+e.getMessage(),false);}
     }
     private void open(BluetoothDevice d,String name){
@@ -113,7 +119,7 @@ public class MainActivity extends Activity {
     private final BluetoothGattCallback callback=new BluetoothGattCallback(){
         @Override public void onConnectionStateChange(BluetoothGatt g,int status,int newState){ui.post(()->{if(g!=gatt)return;if(status!=BluetoothGatt.GATT_SUCCESS||newState==BluetoothProfile.STATE_DISCONNECTED){closeGatt();state("Rozłączona (GATT "+status+")",false);return;}if(newState==BluetoothProfile.STATE_CONNECTED){try{if(!g.discoverServices())fail(g,"Nie można odkryć usług");}catch(Exception e){fail(g,e.toString());}}});}
         @Override public void onServicesDiscovered(BluetoothGatt g,int status){ui.post(()->{if(g!=gatt)return;try{if(status!=BluetoothGatt.GATT_SUCCESS)throw new IllegalStateException("GATT "+status);BluetoothGattService svc=g.getService(SERVICE);if(svc==null)throw new IllegalStateException("Brak usługi AE30");BluetoothGattCharacteristic wr=svc.getCharacteristic(WRITE),nt=svc.getCharacteristic(NOTIFY);if(wr==null||nt==null)throw new IllegalStateException("Brak AE01/AE02");int p=wr.getProperties();if((p&(BluetoothGattCharacteristic.PROPERTY_WRITE|BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE))==0)throw new IllegalStateException("AE01 nie obsługuje zapisu");write=wr;if(!g.setCharacteristicNotification(nt,true))throw new IllegalStateException("Nie można włączyć powiadomień");BluetoothGattDescriptor desc=nt.getDescriptor(CCCD);if(desc==null)throw new IllegalStateException("Brak CCCD");byte[] value=(nt.getProperties()&BluetoothGattCharacteristic.PROPERTY_NOTIFY)!=0?BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE:BluetoothGattDescriptor.ENABLE_INDICATION_VALUE;boolean ok;if(Build.VERSION.SDK_INT>=33)ok=g.writeDescriptor(desc,value)==BluetoothStatusCodes.SUCCESS;else{desc.setValue(value);ok=g.writeDescriptor(desc);}if(!ok)throw new IllegalStateException("Nie można zapisać CCCD");}catch(Exception e){fail(g,"Usługi: "+e.getMessage());}});}
-        @Override public void onDescriptorWrite(BluetoothGatt g,BluetoothGattDescriptor d,int status){ui.post(()->{if(g!=gatt||!CCCD.equals(d.getUuid()))return;if(status!=BluetoothGatt.GATT_SUCCESS){fail(g,"Powiadomienia GATT: "+status);return;}ready=true;paused=false;cancelled=false;state(deviceName+" · połączona",true);});}
+        @Override public void onDescriptorWrite(BluetoothGatt g,BluetoothGattDescriptor d,int status){ui.post(()->{if(g!=gatt||!CCCD.equals(d.getUuid()))return;if(status!=BluetoothGatt.GATT_SUCCESS){fail(g,"Powiadomienia GATT: "+status);return;}ready=true;paused=false;cancelled=false;js("window.bleProfile("+JSONObject.quote(deviceName)+","+JSONObject.quote(g.getDevice().getAddress())+")");state(deviceName+" · połączona",true);});}
         @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int status){if(g!=gatt||!WRITE.equals(c.getUuid()))return;writeStatus=status;CountDownLatch l=writeLatch;if(l!=null)l.countDown();}
         @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c){if(g==gatt&&NOTIFY.equals(c.getUuid())&&c.getValue()!=null)receive(c.getValue().clone());}
         @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c,byte[] value){if(g==gatt&&NOTIFY.equals(c.getUuid()))receive(value.clone());}
@@ -161,13 +167,14 @@ public class MainActivity extends Activity {
         });
     }
     public final class Bridge {
-        @JavascriptInterface public void connect(){ui.post(()->MainActivity.this.connect());}
-        @JavascriptInterface public void disconnect(){ui.post(()->{connectionGeneration++;stopScan();closeGatt();state("Rozłączona",false);});}
+        @JavascriptInterface public void configure(String names,boolean auto){ui.post(()->{prefixes=names;autoEnabled=auto;if(auto)manualStop=false;});}
+        @JavascriptInterface public void connect(){ui.post(()->{manualStop=false;MainActivity.this.connect();});}
+        @JavascriptInterface public void disconnect(){ui.post(()->{manualStop=true;connectionGeneration++;stopScan();closeGatt();state("Rozłączona",false);});}
         @JavascriptInterface public void send(String data,int delay){ui.post(()->MainActivity.this.send(data,delay));}
         @JavascriptInterface public void diagnostic(String frame){ui.post(()->MainActivity.this.diagnostic(frame));}
         @JavascriptInterface public void cancel(){cancelled=true;}
         @JavascriptInterface public void checkUpdate(){ui.post(()->{if(!sending)updates.check(true);else note("Najpierw zakończ drukowanie.");});}
         @JavascriptInterface public void openBuilds(){ui.post(()->updates.openBuilds());}
     }
-    @Override protected void onDestroy(){destroyed=true;connectionGeneration++;stopScan();closeGatt();executor.shutdownNow();if(updates!=null)updates.close();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}if(web!=null){web.removeJavascriptInterface("AndroidBLE");web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;ui.removeCallbacks(autoTick);connectionGeneration++;stopScan();closeGatt();executor.shutdownNow();if(updates!=null)updates.close();if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}if(web!=null){web.removeJavascriptInterface("AndroidBLE");web.destroy();web=null;}super.onDestroy();}
 }

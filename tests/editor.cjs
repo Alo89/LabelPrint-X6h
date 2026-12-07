@@ -166,3 +166,16 @@ assert.equal(X6.grayPack(Uint8Array.from([255,255,255,255,0,0,0,255]),2,0)[95],0
 assert.equal(X6.grayPack(Uint8Array.from([255,255,255,255,0,0,0,255]),2,0)[96],15);
 assert.equal(X6.grayTest(3).filter(f=>f[2]===207).length,41);
 console.log('PASS: independent serial sequence, QR, Code 128, dithering and Gray16 packets');
+
+api.openProject(id);ids.orientation.value='landscape';ids.orientation.onchange();
+assert.equal(api.getDoc().landscape,true);
+assert.equal(ids.canvas.height,384);
+const landscapeJob=api.job([{text:'Test',nr:1}]);assert.equal(landscapeJob.filter(f=>f[2]===0xa2).length,160);
+ids.orientation.value='portrait';ids.orientation.onchange();assert.equal(api.getDoc().landscape,false);
+const ean=new Function(codeFns+'\nreturn eanData;')();
+assert.equal(ean('590123412345','ean13').text,'5901234123457');
+assert.equal(ean('5901234123457','ean13').bits.length,95);
+assert.equal(ean('1234567','ean8').bits.length,67);
+assert.match(html,/id="autoConnect"/);
+assert.match(html,/id="printerPrefixes"/);
+console.log('PASS: landscape project raster, rotation round trip, EAN and discovery controls');

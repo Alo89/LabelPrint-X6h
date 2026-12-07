@@ -28,3 +28,5 @@ Repeat current preview (1–100 copies) independently of TXT series, preserving 
 0.3.4: 89 approved generated monochrome raster cliparts, 96 × 96 pixels, five main categories plus legacy icons. Embedded PNG atlases, offline. Short paper indicator OK / Brak / ?.
 
 0.3.5: Gray16 experimental CF/LZO literal streams, 16-level test, ordered dithering, numbered records and copy preview, serial start, QR and Code128. Protocol reference: https://parzivail.github.io/ble-thermal-printer/ . Printer compatibility and physical scan quality require device testing.
+
+0.3.6: landscape editor and tiled rotated raster, universal element rotation, EAN-13/EAN-8 and Code128 captions, automatic BLE discovery, configurable compatible printer name prefixes, per-device movement settings. MX01/other devices require physical testing; Gray16 restricted to X6h. 384-dot raster retained.
