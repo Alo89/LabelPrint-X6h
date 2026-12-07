@@ -141,3 +141,9 @@ assert.match(html,/id="endFeed"[\s\S]*id="forwardSpeed"[\s\S]*id="backFeed"[\s\S
 ids.homeBack.click();
 assert.ok(ids.projectList.children.length>0);
 console.log('PASS: project previews, paper indicator, sketch and movement settings layout');
+
+const atlasLine=editor.split('\n').find(l=>l.startsWith('const generatedAtlases='));
+const atlas=JSON.parse(atlasLine.slice('const generatedAtlases='.length,-1));
+assert.equal(Object.values(atlas).reduce((n,g)=>n+g.names.length,0),89);
+for(const g of Object.values(atlas)){assert.equal(g.names.length,g.columns*g.columns);assert.ok(g.png.startsWith('iVBORw0KGgo'));}
+console.log('PASS: embedded generated raster atlases, all 89 icons');
