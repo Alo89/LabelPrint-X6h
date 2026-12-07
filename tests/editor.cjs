@@ -98,7 +98,7 @@ const tabs=['edit','data','paper','printer','diag','updates'].map(tab=>{const b=
 const foot=new Fake();
 const dom={getElementById:id=>ids[id]??(()=>{throw Error('Missing '+id)})(),querySelector:s=>s==='footer'?foot:null,querySelectorAll:s=>s==='[data-tab]'?tabs:s==='.tab'?['home','edit','data','paper','printer','diag','updates'].map(x=>ids[x]):[],createElement:()=>new Fake(),createTextNode:t=>t};
 function Option(t,v){this.text=t;this.value=v}
-const api=new Function('document','window','localStorage','Option','requestAnimationFrame','Path2D','prompt','confirm','AndroidBLE','setInterval',scripts.join('\n')+'\nreturn {getDoc:()=>doc,printer,library,openProject,job,showTab};')(dom,{addEventListener(){}},{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},Option,fn=>fn(),class{},()=> 'Test',()=>true,undefined,()=>0);
+const api=new Function('document','window','localStorage','Option','requestAnimationFrame','Path2D','prompt','confirm','AndroidBLE','setInterval',scripts.join('\n')+'\nreturn {getDoc:()=>doc,printer,library,openProject,job,showTab,moveSpeedFrames};')(dom,{addEventListener(){}},{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},Option,fn=>fn(),class{},()=> 'Test',()=>true,undefined,()=>0);
 assert.equal(ids.home.cls.has('hidden'),false);
 ids.newProject.click();
 assert.equal(api.getDoc().gap,3);
@@ -120,3 +120,15 @@ console.log('PASS: startup, project round-trip, independent printer settings and
 assert.match(html,/\.align-buttons\{[^}]*flex-wrap:nowrap/);
 assert.match(editor,/align-lines align-/);
 console.log('PASS: compact horizontal alignment controls');
+
+assert.equal(api.printer.reverseSpeed,32);
+assert.equal(api.printer.forwardSpeed,16);
+assert.deepEqual(api.moveSpeedFrames(X6.move(-60)).map(f=>f[2]),[0xbd,0xa0,0xbd]);
+assert.deepEqual(api.moveSpeedFrames(X6.move(-60)).filter(f=>f[2]===0xbd).map(f=>f[6]),[32,16]);
+ids.forwardSpeed.value='24';ids.forwardSpeed.onchange();
+ids.reverseSpeed.value='99';ids.reverseSpeed.onchange();
+assert.equal(api.printer.reverseSpeed,32);
+assert.deepEqual(api.moveSpeedFrames(X6.move(60)).filter(f=>f[2]===0xbd).map(f=>f[6]),[24,16]);
+assert.equal(api.library[id].doc.reverseSpeed,undefined);
+assert.equal(api.library[id].doc.forwardSpeed,undefined);
+console.log('PASS: independent movement speeds and print speed restoration');

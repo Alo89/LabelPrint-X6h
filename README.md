@@ -20,3 +20,5 @@ Automated optical scan (0.125–1 mm steps, 10–200 mm travel) displays sampled
 Repeat current preview (1–100 copies) independently of TXT series, preserving variable record and number. Gap plus correction between copies in both media modes; only effective final eject after last copy. Manual retract uses A0 with exactly the same calibrated or manual end-feed distance and scale. The paper tab displays the effective end-feed distance; editing overrides calibration.
 
 0.3.0: project library, per-project text records and paper settings, global printer settings, image import and monochrome clipart rotation, system variables, idle A3 paper indicator.
+
+0.3.2: independent experimental BD movement speed settings (reverse 32, forward 16), restore density-derived print speed after each manual or production feed. Optical scan timings unchanged.
