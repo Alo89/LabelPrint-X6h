@@ -132,3 +132,12 @@ assert.deepEqual(api.moveSpeedFrames(X6.move(60)).filter(f=>f[2]===0xbd).map(f=>
 assert.equal(api.library[id].doc.reverseSpeed,undefined);
 assert.equal(api.library[id].doc.forwardSpeed,undefined);
 console.log('PASS: independent movement speeds and print speed restoration');
+
+assert.match(html,/id="paperFlagText"/);
+assert.match(html,/id="addSketch"/);
+assert.match(html,/solidHeart/);
+assert.match(editor,/render\(preview,p\.doc/);
+assert.match(html,/id="endFeed"[\s\S]*id="forwardSpeed"[\s\S]*id="backFeed"[\s\S]*id="reverseSpeed"[\s\S]*id="scale"[\s\S]*id="delay"/);
+ids.homeBack.click();
+assert.ok(ids.projectList.children.length>0);
+console.log('PASS: project previews, paper indicator, sketch and movement settings layout');

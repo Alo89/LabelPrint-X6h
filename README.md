@@ -22,3 +22,5 @@ Repeat current preview (1–100 copies) independently of TXT series, preserving 
 0.3.0: project library, per-project text records and paper settings, global printer settings, image import and monochrome clipart rotation, system variables, idle A3 paper indicator.
 
 0.3.2: independent experimental BD movement speed settings (reverse 32, forward 16), restore density-derived print speed after each manual or production feed. Optical scan timings unchanged.
+
+0.3.3: paired movement controls, paper icon and text, actual saved-project canvas previews (long rolls show first 768 rows), 20 filled monochrome cliparts, sketch editor and quick rotation. Print area is 384 dots (nominal 48 mm).
