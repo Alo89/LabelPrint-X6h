@@ -1,6 +1,6 @@
 # LabelPrint X6h
 
-Android v0.2.5 – offline editor for X6h BLE thermal label printer.
+Android v0.3.7 - offline editor for X6h BLE thermal label printer.
 
 - 83 monochrome vector cliparts, 16 frame styles, 12 line styles.
 - Persistent selection and drag; tap list to lock, unlock to select on canvas.
@@ -30,3 +30,5 @@ Repeat current preview (1–100 copies) independently of TXT series, preserving 
 0.3.5: Gray16 experimental CF/LZO literal streams, 16-level test, ordered dithering, numbered records and copy preview, serial start, QR and Code128. Protocol reference: https://parzivail.github.io/ble-thermal-printer/ . Printer compatibility and physical scan quality require device testing.
 
 0.3.6: landscape editor and tiled rotated raster, universal element rotation, EAN-13/EAN-8 and Code128 captions, automatic BLE discovery, configurable compatible printer name prefixes, per-device movement settings. MX01/other devices require physical testing; Gray16 restricted to X6h. 384-dot raster retained.
+
+0.3.7: automatic idle A3 limited to X6h; MX01 and unverified devices stay quiet and show unknown paper status. Printing takes priority over idle diagnostics and waits only for an in-flight BLE write, not a status reply. Separate Android diagnostic/print reservations preserve serialized writes and X6h manual diagnostics. Existing editor, projects, cliparts, barcodes, Gray16 and calibration retained. [MX01 / Fun Print protocol review](docs/MX01-protocol.md) explains the V5G/V5X ambiguity and remaining hardware validation. Run regression tests with `node tests/editor.cjs`.

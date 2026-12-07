@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
     private BluetoothAdapter adapter;
     private volatile BluetoothGatt gatt;
     private volatile BluetoothGattCharacteristic write;
-    private volatile boolean ready, paused, cancelled, sending, destroyed;
+    private volatile boolean ready, paused, cancelled, sending, diagnosing, destroyed;
     private volatile CountDownLatch writeLatch;
     private volatile int writeStatus;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private final Object notificationLock = new Object();
     private byte[] incoming = new byte[0];
-    private String deviceName = "X6h";
+    private volatile String deviceName = "";
     private int connectionGeneration;
     private boolean foreground, autoEnabled=true, manualStop, choosing, pageReady;
     private String prefixes="x6h,mx01,yt01";
@@ -149,21 +149,23 @@ public class MainActivity extends Activity {
             js("window.bleProgress("+total+","+total+")");for(int i=0;i<50;i++){check(source);Thread.sleep(100);}ok=true;msg="Wysłano dane; sprawdź wydruk (brak potwierdzenia zakończenia przez drukarkę).";
         }catch(Exception e){msg=e.getMessage()==null?e.toString():e.getMessage();if(!cancelled&&source==gatt)fail(source,"Rozłączono po błędzie transmisji");}finally{sending=false;done(ok,msg);}});
     }
-    // Short, serialized diagnostic writes do not impose the print job's 5 s completion delay.
+    // Only production transfers reserve sending. The single executor finishes an
+    // already-started GATT write before printing; queued diagnostics yield to print.
     private void diagnostic(String encoded){
-        if(sending||!ready||gatt==null){js("window.bleDiagDone(false,'Drukarka niedostępna lub zajęta')");return;}
-        final BluetoothGatt source=gatt;cancelled=false;sending=true;
-        executor.execute(()->{boolean ok=false;String msg="";
+        if(sending||diagnosing||!ready||gatt==null){js("window.bleDiagDone(false,'Drukarka niedostępna lub zajęta')");return;}
+        final BluetoothGatt source=gatt;cancelled=false;diagnosing=true;
+        executor.execute(()->{boolean ok=false,attempted=false;String msg="";
             try{
+                if(sending)throw new IllegalStateException("Diagnostyka pominięta: pierwszeństwo drukowania");
                 byte[] f=Base64.decode(encoded,Base64.DEFAULT);
                 if(f.length<9||f.length>10||(f[0]&255)!=81||(f[1]&255)!=120||f[3]!=0)throw new IllegalArgumentException("Invalid diagnostic frame");
                 int cmd=f[2]&255,n=(f[4]&255)|((f[5]&255)<<8);
                 if(f.length!=n+8||(f[f.length-1]&255)!=255||crc(f,6,n)!=(f[f.length-2]&255))throw new IllegalArgumentException("CRC/długość ramki");
                 if(!((cmd==0xa3&&n==1&&f[6]==0)||((cmd==0xa1||cmd==0xa0)&&n==2)))throw new IllegalArgumentException("Unsupported diagnostic command");
                 if(cmd!=0xa3)waitReady(source);
-                chunk(source,f);ok=true;
-            }catch(Exception e){msg=e.getMessage()==null?"Błąd BLE":e.getMessage();if(!cancelled&&source==gatt)fail(source,"Rozłączono po błędzie diagnostyki");}
-            finally{sending=false;js("window.bleDiagDone("+ok+","+JSONObject.quote(msg)+")");}
+                attempted=true;chunk(source,f);ok=true;
+            }catch(Exception e){msg=e.getMessage()==null?"Błąd BLE":e.getMessage();if(attempted&&!cancelled&&source==gatt)fail(source,"Rozłączono po błędzie diagnostyki");}
+            finally{diagnosing=false;js("window.bleDiagDone("+ok+","+JSONObject.quote(msg)+")");}
         });
     }
     public final class Bridge {

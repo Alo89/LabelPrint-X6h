@@ -179,3 +179,45 @@ assert.equal(ean('1234567','ean8').bits.length,67);
 assert.match(html,/id="autoConnect"/);
 assert.match(html,/id="printerPrefixes"/);
 console.log('PASS: landscape project raster, rotation round trip, EAN and discovery controls');
+
+// Exercise the real editor with a deferred Android BLE bridge, including the
+// window between starting a diagnostic write and receiving its GATT callback.
+(async()=>{
+  const win={addEventListener(){}},sent=[],diagnostics=[],ticks=[];
+  const bridge={configure(){},send:(data,delay)=>sent.push({data,delay}),diagnostic:data=>diagnostics.push(data),cancel(){}};
+  const run=new Function('document','window','localStorage','Option','requestAnimationFrame','Path2D','prompt','confirm','AndroidBLE','setInterval',scripts.join('\n')+'\nreturn {pollPaperStatus,queryStatus,verifiedStatusModel,getBusy:()=>busy,getPolling:()=>polling,getPending:()=>pendingStatus};')(dom,win,{getItem:()=>null,setItem(){}},Option,fn=>fn(),class{},()=> 'Test',()=>true,bridge,fn=>ticks.push(fn));
+  const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
+  assert.equal(ticks.length,1);
+  win.bleState('Connected',true);
+  for(const name of ['','MX01-1234','YT01','Unknown','X6','X6hClone']){
+    win.bleProfile(name,'dev-'+name);assert.equal(run.verifiedStatusModel(),false);
+    await ticks[0]();assert.equal(diagnostics.length,0);assert.equal(ids.paperFlagText.textContent,'?');
+  }
+  for(const name of ['X6h','X6H-25F1','x6h_test']){win.bleProfile(name,'dev-'+name);assert.equal(run.verifiedStatusModel(),true);}
+  const poll=run.pollPaperStatus();assert.equal(diagnostics.length,1);assert.equal(run.getPolling(),true);
+  assert.equal(run.getBusy(),false);
+  ids.newProject.click();ids.printOne.click();assert.equal(run.getBusy(),true);
+  assert.equal(run.getPending(),null);assert.equal(sent.length,0); // wait for write, not A3 reply
+  await ticks[0]();assert.equal(diagnostics.length,1); // print owns the transport
+  win.bleDiagDone(true,'');await poll;await flush();assert.equal(sent.length,1);
+  assert.equal(run.getBusy(),true);assert.equal(run.getPolling(),false);
+  const status=X6.frame(0xa3,[0,17]);status[3]=1;
+  win.bleNotify(X6.hex(status));assert.equal(ids.paperFlagText.textContent,'OK');
+  assert.equal(run.getBusy(),true); // late diagnostic reply cannot finish a print
+  win.bleDone(true,'Sent');assert.equal(run.getBusy(),false);
+  const resumed=run.pollPaperStatus();assert.equal(diagnostics.length,2);
+  win.bleDiagDone(true,'');win.bleNotify(X6.hex(status));await resumed;
+  assert.equal(run.getPolling(),false); // X6h diagnostics resume after printing
+  win.bleProfile('MX01-1234','mx');await ticks[0]();assert.equal(diagnostics.length,2);
+  win.bleNotify(X6.hex(status));assert.equal(ids.paperFlagText.textContent,'?');
+  const manual=run.queryStatus();assert.equal(diagnostics.length,3);
+  win.bleDiagDone(true,'');win.bleNotify(X6.hex(status));await manual; // explicit diagnostics retained
+  ids.printOne.click();await flush();assert.equal(sent.length,2);win.bleDone(true,'Sent');
+  win.bleProfile('X6h-25F1','x6');
+  const cancelledPoll=run.pollPaperStatus();ids.printOne.click();ids.stop.click();
+  win.bleDiagDone(true,'');await cancelledPoll;await flush();assert.equal(sent.length,2);assert.equal(run.getBusy(),false);
+  const disconnectPoll=run.pollPaperStatus();ids.printOne.click();win.bleState('Disconnected',false);
+  await disconnectPoll;await flush();assert.equal(sent.length,2);assert.equal(run.getBusy(),false);
+  assert.equal(run.getPolling(),false);assert.equal(run.getPending(),null);
+  console.log('PASS: automatic A3 allowlist, manual MX01 diagnostics, print priority during BLE write, late replies, polling restart, cancel and disconnect');
+})().catch(e=>{console.error(e);process.exitCode=1;});
