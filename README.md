@@ -26,3 +26,5 @@ Repeat current preview (1–100 copies) independently of TXT series, preserving 
 0.3.3: paired movement controls, paper icon and text, actual saved-project canvas previews (long rolls show first 768 rows), 20 filled monochrome cliparts, sketch editor and quick rotation. Print area is 384 dots (nominal 48 mm).
 
 0.3.4: 89 approved generated monochrome raster cliparts, 96 × 96 pixels, five main categories plus legacy icons. Embedded PNG atlases, offline. Short paper indicator OK / Brak / ?.
+
+0.3.5: Gray16 experimental CF/LZO literal streams, 16-level test, ordered dithering, numbered records and copy preview, serial start, QR and Code128. Protocol reference: https://parzivail.github.io/ble-thermal-printer/ . Printer compatibility and physical scan quality require device testing.

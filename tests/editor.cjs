@@ -147,3 +147,22 @@ const atlas=JSON.parse(atlasLine.slice('const generatedAtlases='.length,-1));
 assert.equal(Object.values(atlas).reduce((n,g)=>n+g.names.length,0),89);
 for(const g of Object.values(atlas)){assert.equal(g.names.length,g.columns*g.columns);assert.ok(g.png.startsWith('iVBORw0KGgo'));}
 console.log('PASS: embedded generated raster atlases, all 89 icons');
+
+const codeFns=editor.slice(editor.indexOf('function barcode128('),editor.indexOf('function textFor('));
+const codes=new Function(codeFns+'\nreturn {barcode128,qrMatrix,codePlan,makePrintList,utf8};')();
+assert.deepEqual(codes.makePrintList(['a','b','c'],'series',0,2,2,100),[{text:'b',nr:2,serial:100},{text:'b',nr:2,serial:101},{text:'c',nr:3,serial:102},{text:'c',nr:3,serial:103}]);
+assert.equal(codes.barcode128('A').reduce((a,b)=>a+b,0),46);
+assert.equal(codes.qrMatrix('abc').length,21);
+assert.equal(codes.qrMatrix('x'.repeat(104)).length,37);
+assert.deepEqual(codes.utf8('Łódź'),[197,129,195,179,100,197,186]);
+assert.ok(codes.qrMatrix('Łódź').every(r=>r.every(b=>b===0||b===1)));
+const gray=new Uint8Array(4*4*4).fill(128);for(let i=3;i<gray.length;i+=4)gray[i]=255;
+assert.equal(X6.raster(gray,4,4,true).reduce((n,f)=>n+Array.from(f.slice(6,54)).reduce((a,b)=>a+b.toString(2).replace(/0/g,'').length,0),0),8);
+const raw=new Uint8Array(192);for(let i=0;i<192;i++)raw[i]=i;
+const lzo=X6.lzoRow(raw);assert.equal(lzo[0],209);assert.deepEqual(Array.from(lzo.slice(1,193)),Array.from(raw));assert.deepEqual(Array.from(lzo.slice(193)),[17,0,0]);
+const cf=X6.grayFrame(raw);assert.equal(cf[2],207);assert.deepEqual(Array.from(cf.slice(6,10)),[192,0,196,0]);assert.equal(cf[cf.length-2],X6.crc(cf.slice(6,-2)));
+assert.deepEqual(Array.from(X6.graySetup(3)[2]),[81,120,190,0,2,0,1,1,18,255]);
+assert.equal(X6.grayPack(Uint8Array.from([255,255,255,255,0,0,0,255]),2,0)[95],0); // centered pixels straddle byte boundary
+assert.equal(X6.grayPack(Uint8Array.from([255,255,255,255,0,0,0,255]),2,0)[96],15);
+assert.equal(X6.grayTest(3).filter(f=>f[2]===207).length,41);
+console.log('PASS: independent serial sequence, QR, Code 128, dithering and Gray16 packets');
