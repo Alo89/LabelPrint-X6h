@@ -80,3 +80,9 @@ assert.equal(X6.spacing({...paper,gap:0},0,3),null);
 assert.equal(X6.retractStart({...paper,endFeed:0}),null);
 assert.deepEqual(X6.copiesOf({text:'Jan;Kowalski',nr:5},3),Array.from({length:3},()=>({text:'Jan;Kowalski',nr:5})));
 console.log('PASS: copy spacing in both modes, matching retract/eject, fixed record repetition');
+
+assert.equal(f.textFor({type:'text',text:'{rok}/{licznik}/{nr}'},'',7,3,new Date(2026,11,7)), '2026/3/7');
+assert.match(html,/id="newProject"/);
+assert.match(html,/id="printerSettings"/);
+assert.match(html,/id="imageFile"/);
+console.log('PASS: project UI and system variables');

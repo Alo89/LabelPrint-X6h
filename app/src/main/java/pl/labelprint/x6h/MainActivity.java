@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient(){
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params){
                 if(fileCallback!=null)fileCallback.onReceiveValue(null); fileCallback=callback;
-                Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType("text/*"); i.addCategory(Intent.CATEGORY_OPENABLE);
+                Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); String[] accepted=params.getAcceptTypes();boolean images=false;for(String t:accepted)if(t!=null&&t.startsWith("image/"))images=true;i.setType(images?"image/*":"text/*"); i.addCategory(Intent.CATEGORY_OPENABLE);
                 try{startActivityForResult(i,41);}catch(Exception e){fileCallback=null;callback.onReceiveValue(null);}return true;
             }
         });
