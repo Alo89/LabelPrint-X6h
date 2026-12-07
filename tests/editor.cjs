@@ -24,7 +24,7 @@ assert.deepEqual([...X6.feed(X6.rows(2))].slice(6,8),[16,0]);
 const art=lines.find(x=>x.startsWith('const artwork='));
 assert.ok(art);
 assert.equal(Object.keys(JSON.parse(art.slice('const artwork='.length,-1))).length,75);
-assert.match(html,/data-mode="gap"/);assert.match(html,/data-mode="continuous"/);
+assert.match(html,/<select id="mode">/);assert.match(html,/<option value="gap">/);assert.match(html,/<option value="continuous">/);
 assert.match(editor,/locked&&active\?active/);
 console.log('PASS: JS syntax, 8 variable field cases, continuous length, raster and clipart count');
 
@@ -86,3 +86,33 @@ assert.match(html,/id="newProject"/);
 assert.match(html,/id="printerSettings"/);
 assert.match(html,/id="imageFile"/);
 console.log('PASS: project UI and system variables');
+
+const storage=new Map();
+class Fake{
+constructor(id=''){this.id=id;this.value='';this.children=[];this.style={};this.dataset={};this.clientWidth=380;this.clientHeight=300;this.scrollTop=0;this.scrollHeight=1200;this.width=384;this.height=160;this.cls=new Set();this.classList={toggle:(k,on)=>{if(on??!this.cls.has(k))this.cls.add(k);else this.cls.delete(k)},add:k=>this.cls.add(k),remove:k=>this.cls.delete(k)};}
+append(...x){this.children.push(...x)} replaceChildren(...x){this.children=x} add(x){this.children.push(x)} setAttribute(k,v){this[k]=v} addEventListener(){} get selectedOptions(){return this.children.filter(x=>x.value===this.value)} getBoundingClientRect(){return {left:0,top:0,bottom:300,width:380,height:300}} setPointerCapture(){} scrollBy(o){this.scrollTop+=o.top} click(){this.onclick?.({target:this})}
+getContext(){return new Proxy({measureText:s=>({width:String(s).length*8}),getImageData:(x,y,w,h)=>({data:new Uint8Array(w*h*4)})},{get:(o,k)=>k in o?o[k]:(()=>{}),set:(o,k,v)=>(o[k]=v,true)})}
+}
+const ids=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(x=>[x[1],new Fake(x[1])]));
+const tabs=['edit','data','paper','printer','diag','updates'].map(tab=>{const b=new Fake();b.dataset={tab};return b});
+const foot=new Fake();
+const dom={getElementById:id=>ids[id]??(()=>{throw Error('Missing '+id)})(),querySelector:s=>s==='footer'?foot:null,querySelectorAll:s=>s==='[data-tab]'?tabs:s==='.tab'?['home','edit','data','paper','printer','diag','updates'].map(x=>ids[x]):[],createElement:()=>new Fake(),createTextNode:t=>t};
+function Option(t,v){this.text=t;this.value=v}
+const api=new Function('document','window','localStorage','Option','requestAnimationFrame','Path2D','prompt','confirm','AndroidBLE','setInterval',scripts.join('\n')+'\nreturn {getDoc:()=>doc,printer,library,openProject,job,showTab};')(dom,{addEventListener(){}},{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},Option,fn=>fn(),class{},()=> 'Test',()=>true,undefined,()=>0);
+assert.equal(ids.home.cls.has('hidden'),false);
+ids.newProject.click();
+assert.equal(api.getDoc().gap,3);
+ids.names.value='Jan;Kowalski';ids.names.oninput();
+ids.endFeed.value='7.5';ids.endFeed.onchange();
+ids.backFeed.value='6';ids.backFeed.onchange();
+ids.homeBack.click();
+const id=Object.keys(api.library)[0];
+assert.equal(api.library[id].data,'Jan;Kowalski');
+assert.equal(api.library[id].doc.endFeed,undefined);
+assert.equal(api.library[id].doc.scale,undefined);
+api.openProject(id);
+assert.equal(ids.names.value,'Jan;Kowalski');
+assert.equal(api.printer.endFeed,7.5);
+assert.equal(api.printer.backFeed,6);
+assert.deepEqual(api.job([{text:'',nr:1},{text:'',nr:2}]).filter(f=>f[2]===0xa1).map(countRows),[24,60]);
+console.log('PASS: startup, project round-trip, independent printer settings and print spacing');
