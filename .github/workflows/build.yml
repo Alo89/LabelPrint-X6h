@@ -36,7 +36,16 @@ jobs:
       - name: Responsive editor and interaction tests
         env:
           CHROME_BIN: /usr/bin/google-chrome
+          LABELPRINT_SCREENSHOT_DIR: ${{ runner.temp }}/labelprint-ui
         run: node tests/ui.cjs
+      - name: Save phone layout screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LabelPrint-phone-layout-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/labelprint-ui/*.png
+          if-no-files-found: warn
+          retention-days: 30
       - name: Build APK and verify signature
         id: apk
         env:

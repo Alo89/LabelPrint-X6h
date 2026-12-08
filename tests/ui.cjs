@@ -10,7 +10,7 @@ let child,socket,server;
   child=cp.spawn(chrome,['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
   let errors='';child.stderr.on('data',d=>errors+=d.toString());child.on('error',e=>errors+=e.message);
   const active=path.join(profile,'DevToolsActivePort');
-  for(let n=0;!fs.existsSync(active)&&n<150;n++)await delay(100);
+  for(let n=0;!fs.existsSync(active)&&n<450;n++){assert.equal(child.exitCode,null,'Chrome exited before starting: '+errors.slice(-1500));await delay(100);}
   assert.ok(fs.existsSync(active),'Chrome did not start: '+errors.slice(-1500));
   const port=fs.readFileSync(active,'utf8').split('\n')[0];
   const target=await (await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
@@ -19,20 +19,34 @@ let child,socket,server;
   socket.onmessage=event=>{const m=JSON.parse(event.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(JSON.stringify(m.error)));else p.resolve(m.result);}if(m.method==='Runtime.exceptionThrown')exceptions.push(m.params.exceptionDetails);};
   const cdp=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});socket.send(JSON.stringify({id:n,method,params}));});
   const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;};
+  const viewport=async(width,height)=>{await cdp('Emulation.setDeviceMetricsOverride',{width,height,screenWidth:width,screenHeight:height,deviceScaleFactor:width<760?2:1,mobile:width<760});await cdp('Emulation.setTouchEmulationEnabled',{enabled:width<760,maxTouchPoints:5});await delay(160);};
+  const tap=async selector=>{const p=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}),r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight};})()`);assert.ok(p.w>0&&p.h>0&&p.x>=0&&p.x<=p.vw&&p.y>=0&&p.y<=p.vh,'Invisible tap target '+selector+' '+JSON.stringify(p));await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:p.x,y:p.y}]});await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await delay(60);};
   await cdp('Runtime.enable');await cdp('Page.enable');
-  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+  await viewport(390,844);
   await cdp('Page.navigate',{url:'http://127.0.0.1:'+server.address().port});
   for(let i=0;i<100;i++){if(await evaluate("document.readyState==='complete'&&typeof doc!=='undefined'"))break;await delay(50);}
-  await evaluate("document.getElementById('newProject').click();document.querySelector('[data-add=text]').click()");await delay(250);
+  await tap('#newProject');await tap('#editorAdd');await tap('[data-add=text]');await delay(180);
   const screenshot=async name=>{if(!process.env.LABELPRINT_SCREENSHOT_DIR)return;fs.mkdirSync(process.env.LABELPRINT_SCREENSHOT_DIR,{recursive:true});const r=await cdp('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(process.env.LABELPRINT_SCREENSHOT_DIR,name+'.png'),Buffer.from(r.data,'base64'));};
   const layout=()=>evaluate(`(()=>{const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,b:r.bottom};};return {height:innerHeight,width:innerWidth,scroll:document.documentElement.scrollHeight,horizontal:document.documentElement.scrollWidth,preview:rect('paperScroll'),properties:rect('properties'),inspector:rect('inspectorScroll'),footerVisible:document.querySelector('footer').getClientRects().length>0,theme:document.documentElement.getAttribute('data-theme')};})()`);
-  for(const [w,h] of [[390,844],[360,640],[320,568],[390,480],[844,390],[1280,800]]){
-    await cdp('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});await delay(150);
-    const r=await layout();assert.ok(r.preview.h>=50,JSON.stringify(r));assert.ok(r.inspector.h>=40,JSON.stringify(r));assert.ok(r.properties.b<=h+1,JSON.stringify(r));assert.equal(r.footerVisible,false);assert.ok(r.scroll<=h+2,JSON.stringify(r));assert.ok(r.horizontal<=w+2,JSON.stringify(r));
-    await evaluate("document.getElementById('inspectorScroll').scrollTop=10000");const after=await layout();assert.equal(after.preview.y,r.preview.y);assert.equal(after.preview.h,r.preview.h);
+  const visibleField=async key=>evaluate(`(()=>{const e=document.querySelector('[data-field='+${JSON.stringify(key)}+']'),r=e.getBoundingClientRect(),p=document.getElementById('inspectorScroll').getBoundingClientRect();return {visible:r.top>=p.top-1&&r.bottom<=p.bottom+1&&r.left>=p.left-1&&r.right<=p.right+1&&r.bottom<=innerHeight+1,h:r.height,w:r.width};})()`);
+  for(const [w,h] of [[390,844],[360,800],[360,640],[320,568],[390,480],[844,390],[1280,800]]){
+    await viewport(w,h);await evaluate("document.getElementById('inspectorScroll').scrollTop=0");
+    const r=await layout();assert.ok(r.preview.h>=100,JSON.stringify(r));assert.ok(r.inspector.h>=(h>560?210:180),JSON.stringify(r));assert.ok(r.properties.b<=h+1,JSON.stringify(r));assert.equal(r.footerVisible,false);assert.ok(r.scroll<=h+2,JSON.stringify(r));assert.ok(r.horizontal<=w+2,JSON.stringify(r));
+    assert.equal(await evaluate("document.querySelector('header').getClientRects().length"),0);assert.equal(await evaluate("document.getElementById('projectTabs').getClientRects().length"),0);
+    const text=await visibleField('text');assert.equal(text.visible,true,JSON.stringify({w,h,text,r}));assert.ok(text.h>=52&&text.w>=160,JSON.stringify(text));
+    if(h>560&&w<760)for(const key of ['x','y','w','h'])assert.equal((await visibleField(key)).visible,true,`${key} not visible at ${w}x${h}`);
     await screenshot('editor-'+w+'x'+h);
+    await evaluate("document.getElementById('inspectorScroll').scrollTop=10000");const after=await layout();assert.equal(after.preview.y,r.preview.y);assert.equal(after.preview.h,r.preview.h);
   }
-  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});await delay(150);
+  // Focus the actual textarea by touch, type through Chrome input, then shrink
+  // the visual viewport as an Android keyboard does. The focused field must
+  // remain fully visible, not merely somewhere inside a scrollable panel.
+  await viewport(390,844);await evaluate("document.getElementById('inspectorScroll').scrollTop=0");await tap('[data-field=text]');
+  assert.equal(await evaluate('document.activeElement.dataset.field'),'text');await cdp('Input.insertText',{text:' Widoczne pole'});
+  assert.ok(await evaluate("doc.elements.find(e=>e.id===selected).text.includes('Widoczne pole')"));
+  await viewport(390,460);assert.equal((await visibleField('text')).visible,true);assert.ok((await layout()).preview.h>=100);await screenshot('keyboard-text');
+  await evaluate("document.querySelector('[data-field=w]').focus()");await delay(150);assert.equal((await visibleField('w')).visible,true);await screenshot('keyboard-size');
+  await evaluate('document.activeElement.blur()');await viewport(390,844);
   await evaluate("document.getElementById('inspectorScroll').scrollTop=0");await screenshot('editor-dark');
   const before=await evaluate("(()=>{const e=doc.elements.find(e=>e.id===selected);return {w:e.w,h:e.h,size:e.size};})()");
   const resized=await evaluate("(()=>{const input=document.querySelector('[data-field=w]');input.value=Number(input.value)*.75;input.dispatchEvent(new Event('input'));const e=doc.elements.find(e=>e.id===selected);return {w:e.w,h:e.h,size:e.size};})()");
@@ -75,10 +89,11 @@ let child,socket,server;
   await screenshot('continuous-large');await evaluate("document.getElementById('zoomIn').click()");assert.ok(Math.abs((await evaluate('viewScale'))/scale-1.25)<1e-8);
   await evaluate("document.getElementById('zoomFit').click()");assert.equal(await evaluate('viewScale'),scale);
   await evaluate("document.getElementById('expandPreview').click()");await delay(100);const expanded=await layout();assert.equal(expanded.properties.h,0);assert.ok(expanded.preview.h>continuous.preview.h+100);
-  await screenshot('continuous-full');await evaluate("document.getElementById('expandPreview').click()");await delay(100);
+  await screenshot('continuous-full');await tap('#showProperties');await delay(100);assert.ok((await layout()).inspector.h>210);
   assert.ok(await evaluate("['printOne','printAll','printCopies','sameCopies','copies','printTone','density','grayTest'].every(id=>document.getElementById(id).closest('#print'))"));
   assert.equal(await evaluate("document.getElementById('edit').querySelector('[id=printOne],[id=sameCopies],[id=printTone],[id=density]')===null"),true);
-  await evaluate("document.querySelector('[data-tab=print]').click()");assert.equal((await layout()).footerVisible,true);
+  await tap('#editorMenu');await tap('[data-editor-route=paper]');assert.ok(await evaluate("document.querySelector('header').getClientRects().length>0"));await tap('[data-tab=edit]');
+  await tap('#editorBack');assert.equal((await layout()).footerVisible,true);
   await screenshot('print-tab');await evaluate("document.querySelector('[data-tab=edit]').click()");assert.equal((await layout()).footerVisible,false);
   await evaluate("showTab('diag');progressValue(37);setBusy(true);document.getElementById('diagStop').click();setBusy(false)");assert.equal(await evaluate('cancel'),true);assert.equal(await evaluate("document.getElementById('diagProgress').value"),37);
   await evaluate("showTab('edit')");
@@ -101,9 +116,17 @@ let child,socket,server;
   await editField('text','ą'.repeat(52));assert.equal((await help()).invalid,false);
   await editField('w','7');assert.match((await help()).text,/11,25 mm/);await screenshot('qr-error');
   await editField('w','18');assert.equal((await help()).invalid,false);
+  await viewport(320,568);await evaluate("document.getElementById('inspectorScroll').scrollTop=0");assert.equal((await visibleField('text')).visible,true);await screenshot('phone-qr-properties');await viewport(390,844);
+  // Selecting an object in full preview must restore its properties, with no
+  // accidental movement caused by changing the canvas scale mid-gesture.
+  await evaluate("doc.mode='gap';doc.landscape=false;doc.height=20;doc.elements=[];addElement('text');doc.elements.at(-1).x=3;doc.elements.at(-1).w=20;refresh();document.getElementById('expandPreview').click()");await delay(120);
+  const selection=await evaluate('(()=>{const e=doc.elements.at(-1),r=stage.getBoundingClientRect();return {x:r.x+(e.x+e.w/2)*8*viewScale,y:r.y+(e.y+e.h/2)*8*viewScale,before:e.x};})()');
+  await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:selection.x,y:selection.y}]});await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await delay(120);
+  assert.ok((await layout()).inspector.h>210);assert.equal(await evaluate('doc.elements.at(-1).x'),selection.before);assert.equal((await visibleField('text')).visible,true);
   await evaluate("document.getElementById('themeToggle').click()");assert.equal((await layout()).theme,'light');await screenshot('editor-light');
   await cdp('Page.reload');await delay(350);assert.equal(await evaluate("document.documentElement.getAttribute('data-theme')"),'light');
   assert.deepEqual(exceptions,[]);
+  console.log('PASS: touch-driven mobile editor at 320/360/390 CSS px, visible text and geometry inputs, hidden connection/navigation chrome, keyboard viewport focus, add/menu navigation and automatic property restoration');
   console.log('PASS: large continuous-paper viewport, length-independent scale, view-only zoom, full preview, separate Print controls, diagnostic Stop and persistent position locks');
   console.log('PASS: real Chrome layouts, fixed preview, scaling, themes and live barcode/QR guidance for content, size, checksum, placement and batch errors');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{

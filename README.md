@@ -1,6 +1,6 @@
 # LabelPrint X6h
 
-Android v0.3.10 - offline editor for X6h BLE thermal label printer.
+Android v0.3.11 - offline editor for X6h BLE thermal label printer.
 
 - 83 monochrome vector cliparts, 16 frame styles, 12 line styles.
 - Persistent selection and drag; tap list to lock, unlock to select on canvas.
@@ -46,3 +46,7 @@ Validation: `node tests/editor.cjs`, `node tests/native.cjs` (JDK 17) and `node 
 0.3.10: separate Project and Print tabs. Project contains the enlarged paper viewport, zoom/pan/full-preview tools, insert tools and object properties. Continuous paper keeps a readable scale regardless of roll length; the landscape viewport no longer shrinks the paper to fit a short panel. Relative view zoom (50–400%) is saved with each project and does not change the print raster. Print contains all production buttons, both copy counts, tone/dithering/Gray16, density, record selection and advanced counter/retract settings. Production printing stays on Print; diagnostics retain their own visible stop/progress controls. Other status messages appear as temporary notices rather than consuming a permanent editor footer.
 
 Use the padlock beside the object list to lock or unlock the selected object's position. Locked objects show a padlock and amber selection border. Canvas movement/resizing and geometry controls are disabled until unlocked; text content remains editable. The lock is saved with the object in the project. Real Chrome tests exercise locked/unlocked pointer movement, persistence, large continuous-paper viewports, length-independent scale, zoom/full view, and print-tab separation. Existing copy counters, barcode guidance and BLE scheduling tests remain enabled.
+
+0.3.11: focused phone editor. Connection controls, project navigation tabs and the large application header are hidden during design. A 48 px editor bar provides Back, Add and an on-demand project menu. Insert tools are in the Add popover; object selection/lock controls sit above an independently scrollable property pane. The pane reserves enough room for actual editable fields rather than merely remaining nonzero in height. Barcode/QR details are expandable. Selecting an object restores properties from full preview, and full preview also has a plainly labelled return button.
+
+Mobile layout verification now uses touch-enabled Chrome emulation at 320/360/390 CSS px (including 320x568, 360x640 and 360x800), high-density screenshots, touch selection and real input events. Tests require the text input and geometry inputs to be fully inside the visible inspector. A focused-input/viewport-resize scenario checks keyboard space handling with Visual Viewport resize events. These are emulated browser tests, not a physical Android keyboard/device test. Phone screenshots are retained as a separate GitHub Actions artifact for review. Existing printing, BLE, counters, barcode and lock suites remain enabled.
