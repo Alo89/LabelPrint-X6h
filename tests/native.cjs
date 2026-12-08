@@ -64,7 +64,14 @@ ${methods}
       t.releasePrint.countDown();await(t.completed);require(t.success,"Queued print failed");
     }finally{release.countDown();t.releasePrint.countDown();t.executor.shutdownNow();}
   }
-  public static void main(String[] args)throws Exception{inFlightDiagnostic();queuedDiagnostic();System.out.println("PASS: native print reservation, in-flight GATT serialization, queued diagnostic yielding and no diagnostic interruption during print");}
+  static void boundaryCheckpoints()throws Exception{
+    NativeTransferTest t=new NativeTransferTest();try{
+      byte[] single=java.util.Base64.getDecoder().decode(frame(0xa2)),data=new byte[single.length*3];for(int i=0;i<3;i++)System.arraycopy(single,0,data,i*single.length,single.length);
+      t.releasePrint.countDown();t.send(java.util.Base64.getEncoder().encodeToString(data),15,"2");await(t.completed);
+      require(t.success&&t.events.contains("window.bleProgress(2,3)"),"Missing completed-copy checkpoint");
+    }finally{t.releasePrint.countDown();t.executor.shutdownNow();}
+  }
+  public static void main(String[] args)throws Exception{inFlightDiagnostic();queuedDiagnostic();boundaryCheckpoints();System.out.println("PASS: native print reservation, in-flight GATT serialization, diagnostic yielding and completed-copy checkpoints");}
 }`;
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'labelprint-native-'));
 try{

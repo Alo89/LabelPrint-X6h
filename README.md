@@ -1,6 +1,6 @@
 # LabelPrint X6h
 
-Android v0.3.7 - offline editor for X6h BLE thermal label printer.
+Android v0.3.8 - offline editor for X6h BLE thermal label printer.
 
 - 83 monochrome vector cliparts, 16 frame styles, 12 line styles.
 - Persistent selection and drag; tap list to lock, unlock to select on canvas.
@@ -32,3 +32,11 @@ Repeat current preview (1–100 copies) independently of TXT series, preserving 
 0.3.6: landscape editor and tiled rotated raster, universal element rotation, EAN-13/EAN-8 and Code128 captions, automatic BLE discovery, configurable compatible printer name prefixes, per-device movement settings. MX01/other devices require physical testing; Gray16 restricted to X6h. 384-dot raster retained.
 
 0.3.7: automatic idle A3 limited to X6h; MX01 and unverified devices stay quiet and show unknown paper status. Printing takes priority over idle diagnostics and waits only for an in-flight BLE write, not a status reply. Separate Android diagnostic/print reservations preserve serialized writes and X6h manual diagnostics. Existing editor, projects, cliparts, barcodes, Gray16 and calibration retained. [MX01 / Fun Print protocol review](docs/MX01-protocol.md) explains the V5G/V5X ambiguity and remaining hardware validation. Run regression tests with `node tests/editor.cjs`.
+
+0.3.8: dark theme by default with a persistent light/dark switch, consistent touch targets and SVG insert tools. The editor keeps a live paper preview above an independently scrollable inspector on phones, and beside it on wider/shorter screens. Copies, serial numbers and retract controls remain available in an expandable section. Proportional width/height editing, 10% scale buttons and a draggable corner handle scale objects (including rotated ones); text and barcode captions scale with their boxes. Unlock the proportion checkbox for independent dimensions. Existing projects and printer settings are retained. The white print raster is independent of the UI theme.
+
+Each project also keeps a lifetime copy counter. Insert `{wydrukowano}` in text, a variable field, QR or barcode to print the next project copy number: a project with 12 completed copies prints 13, 14, 15 in the next three-copy job. The counter is saved once each complete label has been transmitted, including in an interrupted series; duplicate progress callbacks do not add copies twice. Diagnostic patterns, paper movements and previews do not increment it. Duplicating a project starts an independent counter at zero. This tracks fully transmitted labels: the printer does not acknowledge physical completion, so paper/transport failures can still require manual verification.
+
+UI reference review: [Phomemo Print Master guide](https://help.phomemo.com/portal/en/kb/articles/how-to-use-print-masetr) and [niimblue](https://github.com/MultiMote/niimblue). The resulting layout uses compact object tools, a persistent canvas and contextual editing controls, without adding external assets or dependencies.
+
+Validation: `node tests/editor.cjs`, `node tests/native.cjs` (JDK 17) and `node tests/ui.cjs` (Chrome; set `CHROME_BIN` if needed). The browser suite checks mobile, desktop, landscape and reduced-height layouts, resize handles, ratio unlock, live long-roll selection and theme persistence. GitHub Actions runs all suites, builds a signed release APK and verifies its signature. Physical printing and Android keyboard/device behavior still require device testing.

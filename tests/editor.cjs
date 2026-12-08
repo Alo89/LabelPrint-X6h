@@ -92,11 +92,12 @@ class Fake{
 constructor(id=''){this.id=id;this.value='';this.children=[];this.style={};this.dataset={};this.clientWidth=380;this.clientHeight=300;this.scrollTop=0;this.scrollHeight=1200;this.width=384;this.height=160;this.cls=new Set();this.classList={toggle:(k,on)=>{if(on??!this.cls.has(k))this.cls.add(k);else this.cls.delete(k)},add:k=>this.cls.add(k),remove:k=>this.cls.delete(k)};}
 append(...x){this.children.push(...x)} replaceChildren(...x){this.children=x} add(x){this.children.push(x)} setAttribute(k,v){this[k]=v} addEventListener(){} get selectedOptions(){return this.children.filter(x=>x.value===this.value)} getBoundingClientRect(){return {left:0,top:0,bottom:300,width:380,height:300}} setPointerCapture(){} scrollBy(o){this.scrollTop+=o.top} click(){this.onclick?.({target:this})}
 getContext(){return new Proxy({measureText:s=>({width:String(s).length*8}),getImageData:(x,y,w,h)=>({data:new Uint8Array(w*h*4)})},{get:(o,k)=>k in o?o[k]:(()=>{}),set:(o,k,v)=>(o[k]=v,true)})}
+querySelectorAll(selector){const all=this.children.flatMap(x=>x instanceof Fake?[x,...x.querySelectorAll(selector)]:[]);return selector==='[data-field]'?all.filter(x=>x.dataset.field):all;}
 }
 const ids=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(x=>[x[1],new Fake(x[1])]));
 const tabs=['edit','data','paper','printer','diag','updates'].map(tab=>{const b=new Fake();b.dataset={tab};return b});
 const foot=new Fake();
-const dom={getElementById:id=>ids[id]??(()=>{throw Error('Missing '+id)})(),querySelector:s=>s==='footer'?foot:null,querySelectorAll:s=>s==='[data-tab]'?tabs:s==='.tab'?['home','edit','data','paper','printer','diag','updates'].map(x=>ids[x]):[],createElement:()=>new Fake(),createTextNode:t=>t};
+const dom={documentElement:new Fake(),body:new Fake(),getElementById:id=>ids[id]??(()=>{throw Error('Missing '+id)})(),querySelector:s=>s==='footer'?foot:null,querySelectorAll:s=>s==='[data-tab]'?tabs:s==='.tab'?['home','edit','data','paper','printer','diag','updates'].map(x=>ids[x]):[],createElement:()=>new Fake(),createTextNode:t=>t};
 function Option(t,v){this.text=t;this.value=v}
 const api=new Function('document','window','localStorage','Option','requestAnimationFrame','Path2D','prompt','confirm','AndroidBLE','setInterval',scripts.join('\n')+'\nreturn {getDoc:()=>doc,printer,library,openProject,job,showTab,moveSpeedFrames};')(dom,{addEventListener(){}},{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},Option,fn=>fn(),class{},()=> 'Test',()=>true,undefined,()=>0);
 assert.equal(ids.home.cls.has('hidden'),false);
@@ -180,12 +181,22 @@ assert.match(html,/id="autoConnect"/);
 assert.match(html,/id="printerPrefixes"/);
 console.log('PASS: landscape project raster, rotation round trip, EAN and discovery controls');
 
+const resizeCode=editor.slice(editor.indexOf('function resizeElement('),editor.indexOf('function scaleControls('));
+const resize=new Function('doc',"const num=(v,d,min,max)=>Math.max(min,Math.min(max,Number.isFinite(+v)&&String(v).trim()!==''?+v:d));\n"+resizeCode+'\nreturn resizeElement;')({mode:'gap'});
+const sized={type:'text',w:20,h:10,size:4};resize(sized,'w',40);assert.deepEqual(sized,{type:'text',w:40,h:20,size:8});
+sized.keepRatio=false;resize(sized,'h',10);assert.equal(sized.w,40);assert.equal(sized.h,10);
+resize(sized,'w',80,true);assert.equal(sized.h,20);assert.equal(sized.size,16);
+const tall={type:'image',w:1,h:100};resize(tall,'w',150);assert.equal(tall.w,1.5);assert.equal(tall.h,150);
+const tiny={type:'icon',w:10,h:20};resize(tiny,'h',.01);assert.equal(tiny.w,.125);assert.equal(tiny.h,.25);
+assert.equal(dom.documentElement['data-theme'],'dark');ids.themeToggle.click();assert.equal(dom.documentElement['data-theme'],'light');ids.themeToggle.click();
+console.log('PASS: proportional geometry and font scaling, unlocked dimensions, forced uniform scaling, size limits and theme switch');
+
 // Exercise the real editor with a deferred Android BLE bridge, including the
 // window between starting a diagnostic write and receiving its GATT callback.
 (async()=>{
-  const win={addEventListener(){}},sent=[],diagnostics=[],ticks=[];
+  const win={addEventListener(){}},sent=[],diagnostics=[],ticks=[],nativeStorage=new Map();
   const bridge={configure(){},send:(data,delay)=>sent.push({data,delay}),diagnostic:data=>diagnostics.push(data),cancel(){}};
-  const run=new Function('document','window','localStorage','Option','requestAnimationFrame','Path2D','prompt','confirm','AndroidBLE','setInterval',scripts.join('\n')+'\nreturn {pollPaperStatus,queryStatus,verifiedStatusModel,getBusy:()=>busy,getPolling:()=>polling,getPending:()=>pendingStatus};')(dom,win,{getItem:()=>null,setItem(){}},Option,fn=>fn(),class{},()=> 'Test',()=>true,bridge,fn=>ticks.push(fn));
+  const run=new Function('document','window','localStorage','Option','requestAnimationFrame','Path2D','prompt','confirm','AndroidBLE','setInterval',scripts.join('\n')+'\nreturn {pollPaperStatus,queryStatus,verifiedStatusModel,openProject,textFor,getProject:()=>activeProject,getLibrary:()=>library,getDoc:()=>doc,getBoundaries:()=>printBoundaries,getBusy:()=>busy,getPolling:()=>polling,getPending:()=>pendingStatus};')(dom,win,{getItem:k=>nativeStorage.get(k)??null,setItem:(k,v)=>nativeStorage.set(k,v)},Option,fn=>fn(),class{},()=> 'Test',()=>true,bridge,fn=>ticks.push(fn));
   const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
   assert.equal(ticks.length,1);
   win.bleState('Connected',true);
@@ -220,4 +231,16 @@ console.log('PASS: landscape project raster, rotation round trip, EAN and discov
   await disconnectPoll;await flush();assert.equal(sent.length,2);assert.equal(run.getBusy(),false);
   assert.equal(run.getPolling(),false);assert.equal(run.getPending(),null);
   console.log('PASS: automatic A3 allowlist, manual MX01 diagnostics, print priority during BLE write, late replies, polling restart, cancel and disconnect');
+  win.bleState('Connected',true);ids.newProject.click();const project=run.getProject();assert.equal(run.getDoc().printedCopies,0);
+  ids.sameCopies.value=3;ids.sameCopies.onchange();ids.printCopies.click();await flush();
+  const boundaries=run.getBoundaries().map(p=>({...p}));assert.deepEqual(boundaries.map(p=>p.printed),[1,2,3]);
+  assert.equal(run.textFor({type:'text',text:'Kopia {wydrukowano}'},'',1,99,new Date(),3),'Kopia 3');
+  win.bleProgress(boundaries[0].end,999);assert.equal(run.getDoc().printedCopies,1);
+  win.bleProgress(boundaries[0].end,999);assert.equal(run.getDoc().printedCopies,1);
+  win.bleProgress(boundaries[1].end,999);win.bleDone(false,'Stopped');assert.equal(run.getDoc().printedCopies,2);
+  win.bleProgress(99999,99999);assert.equal(run.getDoc().printedCopies,2);
+  ids.printOne.click();await flush();assert.equal(run.getBoundaries()[0].printed,3);win.bleDone(true,'Sent');assert.equal(run.getDoc().printedCopies,3);
+  ids.newProject.click();assert.equal(run.getDoc().printedCopies,0);run.openProject(project);assert.equal(run.getDoc().printedCopies,3);
+  const saved=JSON.parse(nativeStorage.get('lp-project-library'));assert.equal(saved[project].doc.printedCopies,3);
+  console.log('PASS: persistent per-project copy counter, variable substitution, partial series, idempotent progress, successful fallback and independent projects');
 })().catch(e=>{console.error(e);process.exitCode=1;});

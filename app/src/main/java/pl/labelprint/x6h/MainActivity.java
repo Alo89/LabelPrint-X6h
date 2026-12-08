@@ -48,9 +48,11 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().setStatusBarColor(0xff101820);
+        getWindow().setNavigationBarColor(0xff101820);
         web = new WebView(this);
         updates = new UpdateManager(this, status -> js("window.updateStatus("+JSONObject.quote(status)+")"));
-        web.setBackgroundColor(0xffedf1f5);
+        web.setBackgroundColor(0xff101820);
         WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false); s.setAllowContentAccess(true);
         web.setWebViewClient(new WebViewClient(){
@@ -142,10 +144,14 @@ public class MainActivity extends Activity {
         if(!l.await(4,TimeUnit.SECONDS)){writeLatch=null;throw new IllegalStateException("Brak potwierdzenia zapisu przez Android");}writeLatch=null;check(source);if(writeStatus!=BluetoothGatt.GATT_SUCCESS)throw new IllegalStateException("Błąd zapisu GATT "+writeStatus);
     }
     private void send(String encoded,int delay){
+        send(encoded,delay,"");
+    }
+    private void send(String encoded,int delay,String boundaries){
         if(sending){done(false,"Trwa już wysyłanie");return;}if(!ready||gatt==null){done(false,"Najpierw połącz drukarkę");return;}if(encoded.length()>4000000){done(false,"Seria jest za duża");return;}
         final BluetoothGatt source=gatt;final int ms=Math.max(15,Math.min(150,delay));cancelled=false;sending=true;
         executor.execute(()->{boolean ok=false;String msg="";try{byte[] data=Base64.decode(encoded,Base64.DEFAULT);ArrayList<Integer> positions=new ArrayList<>();for(int i=0;i<data.length;){if(data.length-i<8||(data[i]&255)!=81||(data[i+1]&255)!=120)throw new IllegalArgumentException("Błędna ramka");int n=(data[i+4]&255)|((data[i+5]&255)<<8);int end=i+n+8;if(end>data.length||(data[end-1]&255)!=255||crc(data,i+6,n)!=(data[end-2]&255))throw new IllegalArgumentException("Błąd CRC lub długości");positions.add(i);i=end;}if(positions.isEmpty())throw new IllegalArgumentException("Brak ramek");positions.add(data.length);int total=positions.size()-1;
-            for(int i=0;i<total;i++){waitReady(source);int end=positions.get(i+1);for(int j=positions.get(i);j<end;j+=20){chunk(source,Arrays.copyOfRange(data,j,Math.min(j+20,end)));if(j+20<end)Thread.sleep(4);}if(i%8==0||i==total-1)js("window.bleProgress("+(i+1)+","+total+")");Thread.sleep(ms);}
+            Set<Integer> checkpoints=new HashSet<>();if(boundaries.length()>2000)throw new IllegalArgumentException("Za dużo punktów postępu");for(String value:boundaries.split(",")){if(value.isEmpty())continue;int point=Integer.parseInt(value);if(point>0&&point<=total)checkpoints.add(point);}
+            for(int i=0;i<total;i++){waitReady(source);int end=positions.get(i+1);for(int j=positions.get(i);j<end;j+=20){chunk(source,Arrays.copyOfRange(data,j,Math.min(j+20,end)));if(j+20<end)Thread.sleep(4);}if(i%8==0||i==total-1||checkpoints.contains(i+1))js("window.bleProgress("+(i+1)+","+total+")");Thread.sleep(ms);}
             js("window.bleProgress("+total+","+total+")");for(int i=0;i<50;i++){check(source);Thread.sleep(100);}ok=true;msg="Wysłano dane; sprawdź wydruk (brak potwierdzenia zakończenia przez drukarkę).";
         }catch(Exception e){msg=e.getMessage()==null?e.toString():e.getMessage();if(!cancelled&&source==gatt)fail(source,"Rozłączono po błędzie transmisji");}finally{sending=false;done(ok,msg);}});
     }
@@ -173,6 +179,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void connect(){ui.post(()->{manualStop=false;MainActivity.this.connect();});}
         @JavascriptInterface public void disconnect(){ui.post(()->{manualStop=true;connectionGeneration++;stopScan();closeGatt();state("Rozłączona",false);});}
         @JavascriptInterface public void send(String data,int delay){ui.post(()->MainActivity.this.send(data,delay));}
+        @JavascriptInterface public void sendJob(String data,int delay,String boundaries){ui.post(()->MainActivity.this.send(data,delay,boundaries));}
         @JavascriptInterface public void diagnostic(String frame){ui.post(()->MainActivity.this.diagnostic(frame));}
         @JavascriptInterface public void cancel(){cancelled=true;}
         @JavascriptInterface public void checkUpdate(){ui.post(()->{if(!sending)updates.check(true);else note("Najpierw zakończ drukowanie.");});}
