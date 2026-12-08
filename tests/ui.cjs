@@ -31,20 +31,30 @@ let child,socket,server;
   const visibleField=async key=>evaluate(`(()=>{const e=document.querySelector('[data-field='+${JSON.stringify(key)}+']'),r=e.getBoundingClientRect(),p=document.getElementById('inspectorScroll').getBoundingClientRect();return {visible:r.top>=p.top-1&&r.bottom<=p.bottom+1&&r.left>=p.left-1&&r.right<=p.right+1&&r.bottom<=innerHeight+1,h:r.height,w:r.width};})()`);
   for(const [w,h] of [[390,844],[360,800],[360,640],[320,568],[390,480],[844,390],[1280,800]]){
     await viewport(w,h);await evaluate("document.getElementById('inspectorScroll').scrollTop=0");
-    const r=await layout();assert.ok(r.preview.h>=100,JSON.stringify(r));assert.ok(r.inspector.h>=(h>560?210:180),JSON.stringify(r));assert.ok(r.properties.b<=h+1,JSON.stringify(r));assert.equal(r.footerVisible,false);assert.ok(r.scroll<=h+2,JSON.stringify(r));assert.ok(r.horizontal<=w+2,JSON.stringify(r));
+    const r=await layout();assert.ok(r.preview.h>=32,JSON.stringify(r));assert.ok(r.inspector.h>=(h>560?210:180),JSON.stringify(r));assert.ok(r.properties.b<=h+1,JSON.stringify(r));assert.equal(r.footerVisible,false);assert.ok(r.scroll<=h+2,JSON.stringify(r));assert.ok(r.horizontal<=w+2,JSON.stringify(r));
+    const labelHeight=await evaluate('stage.getBoundingClientRect().height');assert.ok(labelHeight<=r.preview.h+1,JSON.stringify({w,h,labelHeight,r}));assert.ok(r.preview.h-labelHeight<=16,JSON.stringify({w,h,labelHeight,r}));
     assert.equal(await evaluate("document.querySelector('header').getClientRects().length"),0);assert.equal(await evaluate("document.getElementById('projectTabs').getClientRects().length"),0);
     const text=await visibleField('text');assert.equal(text.visible,true,JSON.stringify({w,h,text,r}));assert.ok(text.h>=52&&text.w>=160,JSON.stringify(text));
     if(h>560&&w<760)for(const key of ['x','y','w','h'])assert.equal((await visibleField(key)).visible,true,`${key} not visible at ${w}x${h}`);
     await screenshot('editor-'+w+'x'+h);
     await evaluate("document.getElementById('inspectorScroll').scrollTop=10000");const after=await layout();assert.equal(after.preview.y,r.preview.y);assert.equal(after.preview.h,r.preview.h);
   }
+  // Fixed-size media hugs the actual label instead of reserving a tall empty
+  // canvas. Smaller labels return space to properties; tall labels stay bounded.
+  await viewport(390,844);await evaluate("doc.viewZoom=1;doc.width=50;doc.height=20;doc.landscape=false;refresh()");const normalLabel=await layout();await screenshot('fixed-label-50x20');
+  await evaluate('doc.height=10;refresh()');const shortLabel=await layout();assert.ok(shortLabel.preview.h<normalLabel.preview.h-40);assert.ok(shortLabel.inspector.h>normalLabel.inspector.h+40);await screenshot('fixed-label-50x10');
+  for(const [width,height,landscape] of [[50,3,false],[20,20,false],[50,80,false],[50,150,false],[50,20,true]]){
+    await evaluate(`doc.width=${width};doc.height=${height};doc.landscape=${landscape};refresh()`);const r=await layout(),labelHeight=await evaluate('stage.getBoundingClientRect().height');
+    assert.ok(labelHeight<=r.preview.h+1);assert.ok(r.preview.h-labelHeight<=16,JSON.stringify({width,height,landscape,r,labelHeight}));assert.ok(r.inspector.h>=210);assert.ok(r.scroll<=r.height+2);
+  }
+  await evaluate('doc.width=50;doc.height=20;doc.landscape=false;refresh()');
   // Focus the actual textarea by touch, type through Chrome input, then shrink
   // the visual viewport as an Android keyboard does. The focused field must
   // remain fully visible, not merely somewhere inside a scrollable panel.
   await viewport(390,844);await evaluate("document.getElementById('inspectorScroll').scrollTop=0");await tap('[data-field=text]');
   assert.equal(await evaluate('document.activeElement.dataset.field'),'text');await cdp('Input.insertText',{text:' Widoczne pole'});
   assert.ok(await evaluate("doc.elements.find(e=>e.id===selected).text.includes('Widoczne pole')"));
-  await viewport(390,460);assert.equal((await visibleField('text')).visible,true);assert.ok((await layout()).preview.h>=100);await screenshot('keyboard-text');
+  await viewport(390,460);assert.equal((await visibleField('text')).visible,true);assert.ok((await layout()).preview.h>=32);await screenshot('keyboard-text');
   await evaluate("document.querySelector('[data-field=w]').focus()");await delay(150);assert.equal((await visibleField('w')).visible,true);await screenshot('keyboard-size');
   await evaluate('document.activeElement.blur()');await viewport(390,844);
   await evaluate("document.getElementById('inspectorScroll').scrollTop=0");await screenshot('editor-dark');
@@ -126,6 +136,7 @@ let child,socket,server;
   await evaluate("document.getElementById('themeToggle').click()");assert.equal((await layout()).theme,'light');await screenshot('editor-light');
   await cdp('Page.reload');await delay(350);assert.equal(await evaluate("document.documentElement.getAttribute('data-theme')"),'light');
   assert.deepEqual(exceptions,[]);
+  console.log('PASS: fixed-label viewport follows label aspect ratio with no empty vertical canvas, smaller labels free inspector space, tall/rotated labels stay bounded and continuous-roll layout is retained');
   console.log('PASS: touch-driven mobile editor at 320/360/390 CSS px, visible text and geometry inputs, hidden connection/navigation chrome, keyboard viewport focus, add/menu navigation and automatic property restoration');
   console.log('PASS: large continuous-paper viewport, length-independent scale, view-only zoom, full preview, separate Print controls, diagnostic Stop and persistent position locks');
   console.log('PASS: real Chrome layouts, fixed preview, scaling, themes and live barcode/QR guidance for content, size, checksum, placement and batch errors');
