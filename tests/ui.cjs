@@ -25,10 +25,10 @@ let child,socket,server;
   for(let i=0;i<100;i++){if(await evaluate("document.readyState==='complete'&&typeof doc!=='undefined'"))break;await delay(50);}
   await evaluate("document.getElementById('newProject').click();document.querySelector('[data-add=text]').click()");await delay(250);
   const screenshot=async name=>{if(!process.env.LABELPRINT_SCREENSHOT_DIR)return;fs.mkdirSync(process.env.LABELPRINT_SCREENSHOT_DIR,{recursive:true});const r=await cdp('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(process.env.LABELPRINT_SCREENSHOT_DIR,name+'.png'),Buffer.from(r.data,'base64'));};
-  const layout=()=>evaluate(`(()=>{const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,b:r.bottom};};return {height:innerHeight,width:innerWidth,scroll:document.documentElement.scrollHeight,horizontal:document.documentElement.scrollWidth,preview:rect('paperScroll'),properties:rect('properties'),inspector:rect('inspectorScroll'),footer:document.querySelector('footer').getBoundingClientRect().top,theme:document.documentElement.getAttribute('data-theme')};})()`);
+  const layout=()=>evaluate(`(()=>{const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,b:r.bottom};};return {height:innerHeight,width:innerWidth,scroll:document.documentElement.scrollHeight,horizontal:document.documentElement.scrollWidth,preview:rect('paperScroll'),properties:rect('properties'),inspector:rect('inspectorScroll'),footerVisible:document.querySelector('footer').getClientRects().length>0,theme:document.documentElement.getAttribute('data-theme')};})()`);
   for(const [w,h] of [[390,844],[360,640],[320,568],[390,480],[844,390],[1280,800]]){
     await cdp('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});await delay(150);
-    const r=await layout();assert.ok(r.preview.h>=50,JSON.stringify(r));assert.ok(r.inspector.h>=40,JSON.stringify(r));assert.ok(r.properties.b<=r.footer+1,JSON.stringify(r));assert.ok(r.scroll<=h+2,JSON.stringify(r));assert.ok(r.horizontal<=w+2,JSON.stringify(r));
+    const r=await layout();assert.ok(r.preview.h>=50,JSON.stringify(r));assert.ok(r.inspector.h>=40,JSON.stringify(r));assert.ok(r.properties.b<=h+1,JSON.stringify(r));assert.equal(r.footerVisible,false);assert.ok(r.scroll<=h+2,JSON.stringify(r));assert.ok(r.horizontal<=w+2,JSON.stringify(r));
     await evaluate("document.getElementById('inspectorScroll').scrollTop=10000");const after=await layout();assert.equal(after.preview.y,r.preview.y);assert.equal(after.preview.h,r.preview.h);
     await screenshot('editor-'+w+'x'+h);
   }
@@ -46,11 +46,42 @@ let child,socket,server;
   await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:corner.x+12,y:corner.y+18,button:'left',buttons:1});
   await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:corner.x+12,y:corner.y+18,button:'left',clickCount:1});
   const dragged=await evaluate('({w:doc.elements.at(-1).w,h:doc.elements.at(-1).h})');assert.ok(dragged.w>corner.w);assert.ok(Math.abs(dragged.w/dragged.h-corner.w/corner.h)<1e-8);
+  // Locking is stored with the object and blocks both movement and resizing.
+  await evaluate("document.querySelector('[data-control=position-lock]').click()");
+  const lockedGeometry=await evaluate('({x:doc.elements.at(-1).x,y:doc.elements.at(-1).y,w:doc.elements.at(-1).w,h:doc.elements.at(-1).h})');
+  assert.equal(await evaluate('doc.elements.at(-1).positionLocked'),true);assert.equal(await evaluate("document.querySelector('[data-field=w]').disabled"),true);
+  const center=await evaluate('(()=>{const e=doc.elements.at(-1),r=stage.getBoundingClientRect();return {x:r.x+(e.x+e.w/2)*8*viewScale,y:r.y+(e.y+e.h/2)*8*viewScale};})()');
+  await cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:center.x,y:center.y,button:'left',clickCount:1});
+  await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:center.x+18,y:center.y+14,button:'left',buttons:1});
+  await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:center.x+18,y:center.y+14,button:'left',clickCount:1});
+  assert.deepEqual(await evaluate('({x:doc.elements.at(-1).x,y:doc.elements.at(-1).y,w:doc.elements.at(-1).w,h:doc.elements.at(-1).h})'),lockedGeometry);
+  await evaluate('(()=>{const id=activeProject;saveCurrent();document.getElementById("homeBack").click();openProject(id);})()');
+  assert.equal(await evaluate('doc.elements.at(-1).positionLocked'),true);await screenshot('element-locked');
+  assert.equal(await evaluate("JSON.parse(localStorage.getItem('lp-project-library'))[activeProject].doc.elements.at(-1).positionLocked"),true);
+  await evaluate("document.querySelector('[data-control=position-lock]').click()");
+  const unlockedCenter=await evaluate('(()=>{const e=doc.elements.at(-1),r=stage.getBoundingClientRect();return {x:r.x+(e.x+e.w/2)*8*viewScale,y:r.y+(e.y+e.h/2)*8*viewScale};})()');
+  await cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:unlockedCenter.x,y:unlockedCenter.y,button:'left',clickCount:1});
+  await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:unlockedCenter.x+15,y:unlockedCenter.y+10,button:'left',buttons:1});
+  await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:unlockedCenter.x+15,y:unlockedCenter.y+10,button:'left',clickCount:1});
+  assert.ok(await evaluate('doc.elements.at(-1).x>'+lockedGeometry.x));
   // Long rolls keep the selected object in the viewport after editing its position.
   await evaluate("doc.mode='continuous';doc.elements.at(-1).y=150;refresh();nearSelection(doc.elements.at(-1))");await delay(100);
   assert.ok(await evaluate('paperScroll.scrollTop>0'));
   await evaluate("orientProject(doc,true);doc.elements.at(-1).x=400;refresh();nearSelection(doc.elements.at(-1))");await delay(100);
   assert.ok(await evaluate('paperScroll.scrollLeft>0'),await evaluate('JSON.stringify({left:scroller.scrollLeft,width:scroller.clientWidth,total:scroller.scrollWidth,scale:viewScale,dim:dims(),element:doc.elements.at(-1),landscape:doc.landscape})'));
+  const continuous=await layout();assert.ok(continuous.preview.h>280,JSON.stringify(continuous));
+  const scale=await evaluate('viewScale');assert.ok(await evaluate('viewScale*384>=scroller.clientWidth*.8'));
+  await evaluate('doc.elements.at(-1).x=1600;refresh();nearSelection(doc.elements.at(-1))');await delay(100);assert.equal(await evaluate('viewScale'),scale);
+  await screenshot('continuous-large');await evaluate("document.getElementById('zoomIn').click()");assert.ok(Math.abs((await evaluate('viewScale'))/scale-1.25)<1e-8);
+  await evaluate("document.getElementById('zoomFit').click()");assert.equal(await evaluate('viewScale'),scale);
+  await evaluate("document.getElementById('expandPreview').click()");await delay(100);const expanded=await layout();assert.equal(expanded.properties.h,0);assert.ok(expanded.preview.h>continuous.preview.h+100);
+  await screenshot('continuous-full');await evaluate("document.getElementById('expandPreview').click()");await delay(100);
+  assert.ok(await evaluate("['printOne','printAll','printCopies','sameCopies','copies','printTone','density','grayTest'].every(id=>document.getElementById(id).closest('#print'))"));
+  assert.equal(await evaluate("document.getElementById('edit').querySelector('[id=printOne],[id=sameCopies],[id=printTone],[id=density]')===null"),true);
+  await evaluate("document.querySelector('[data-tab=print]').click()");assert.equal((await layout()).footerVisible,true);
+  await screenshot('print-tab');await evaluate("document.querySelector('[data-tab=edit]').click()");assert.equal((await layout()).footerVisible,false);
+  await evaluate("showTab('diag');progressValue(37);setBusy(true);document.getElementById('diagStop').click();setBusy(false)");assert.equal(await evaluate('cancel'),true);assert.equal(await evaluate("document.getElementById('diagProgress').value"),37);
+  await evaluate("showTab('edit')");
   await evaluate("doc.mode='gap';doc.landscape=false;doc.height=30;doc.elements=[];addElement('barcode');document.getElementById('inspectorScroll').scrollTop=0");
   const help=()=>evaluate("({text:document.getElementById('codeFeedback').textContent,invalid:document.getElementById('codeFeedback').classList.contains('invalid')})");
   const editField=(key,value)=>evaluate("(()=>{const input=document.querySelector('[data-field='+"+JSON.stringify(key)+"+']');input.value="+JSON.stringify(value)+";input.dispatchEvent(new Event('input'));})()");
@@ -73,6 +104,7 @@ let child,socket,server;
   await evaluate("document.getElementById('themeToggle').click()");assert.equal((await layout()).theme,'light');await screenshot('editor-light');
   await cdp('Page.reload');await delay(350);assert.equal(await evaluate("document.documentElement.getAttribute('data-theme')"),'light');
   assert.deepEqual(exceptions,[]);
+  console.log('PASS: large continuous-paper viewport, length-independent scale, view-only zoom, full preview, separate Print controls, diagnostic Stop and persistent position locks');
   console.log('PASS: real Chrome layouts, fixed preview, scaling, themes and live barcode/QR guidance for content, size, checksum, placement and batch errors');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
   socket?.close();server?.close();if(child){child.kill();await delay(500);}try{fs.rmSync(profile,{recursive:true,force:true});}catch{}

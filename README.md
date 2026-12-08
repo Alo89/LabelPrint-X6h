@@ -1,6 +1,6 @@
 # LabelPrint X6h
 
-Android v0.3.9 - offline editor for X6h BLE thermal label printer.
+Android v0.3.10 - offline editor for X6h BLE thermal label printer.
 
 - 83 monochrome vector cliparts, 16 frame styles, 12 line styles.
 - Persistent selection and drag; tap list to lock, unlock to select on canvas.
@@ -42,3 +42,7 @@ UI reference review: [Phomemo Print Master guide](https://help.phomemo.com/porta
 Validation: `node tests/editor.cjs`, `node tests/native.cjs` (JDK 17) and `node tests/ui.cjs` (Chrome; set `CHROME_BIN` if needed). The browser suite checks mobile, desktop, landscape and reduced-height layouts, resize handles, ratio unlock, live long-roll selection and theme persistence. GitHub Actions runs all suites, builds a signed release APK and verifies its signature. Physical printing and Android keyboard/device behavior still require device testing.
 
 0.3.9: live barcode/QR guidance in object properties, plus a persistent status strip above the scrolling inspector. Requirements match the current generator: Code 128 B supports 1–60 printable ASCII characters (the available object width is a further limit), EAN-13 accepts 12 digits plus an automatic checksum or 13 validated digits, EAN-8 accepts 7 or 8 digits, and QR accepts 1–104 UTF-8 bytes. The panel shows resolved variable text, byte/character count, exact minimum dimensions for that content and caption, and checksum corrections. Narrow bars get a wider-size suggestion; margins remain part of the object. These minimums allow generation and do not guarantee scan performance on every physical print. Batch validation identifies the failing record, and placement errors explain how to move the code inside the print area. Existing valid encoding and print packets are unchanged.
+
+0.3.10: separate Project and Print tabs. Project contains the enlarged paper viewport, zoom/pan/full-preview tools, insert tools and object properties. Continuous paper keeps a readable scale regardless of roll length; the landscape viewport no longer shrinks the paper to fit a short panel. Relative view zoom (50–400%) is saved with each project and does not change the print raster. Print contains all production buttons, both copy counts, tone/dithering/Gray16, density, record selection and advanced counter/retract settings. Production printing stays on Print; diagnostics retain their own visible stop/progress controls. Other status messages appear as temporary notices rather than consuming a permanent editor footer.
+
+Use the padlock beside the object list to lock or unlock the selected object's position. Locked objects show a padlock and amber selection border. Canvas movement/resizing and geometry controls are disabled until unlocked; text content remains editable. The lock is saved with the object in the project. Real Chrome tests exercise locked/unlocked pointer movement, persistence, large continuous-paper viewports, length-independent scale, zoom/full view, and print-tab separation. Existing copy counters, barcode guidance and BLE scheduling tests remain enabled.

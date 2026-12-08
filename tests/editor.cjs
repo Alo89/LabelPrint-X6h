@@ -25,7 +25,6 @@ const art=lines.find(x=>x.startsWith('const artwork='));
 assert.ok(art);
 assert.equal(Object.keys(JSON.parse(art.slice('const artwork='.length,-1))).length,75);
 assert.match(html,/<select id="mode">/);assert.match(html,/<option value="gap">/);assert.match(html,/<option value="continuous">/);
-assert.match(editor,/locked&&active\?active/);
 console.log('PASS: JS syntax, 8 variable field cases, continuous length, raster and clipart count');
 
 assert.deepEqual([...X6.move(800)], [...X6.frame(0xa1,[0x20,0x03])]);
@@ -89,15 +88,15 @@ console.log('PASS: project UI and system variables');
 
 const storage=new Map();
 class Fake{
-constructor(id=''){this.id=id;this.value='';this.children=[];this.style={};this.dataset={};this.clientWidth=380;this.clientHeight=300;this.scrollTop=0;this.scrollHeight=1200;this.width=384;this.height=160;this.cls=new Set();this.classList={toggle:(k,on)=>{if(on??!this.cls.has(k))this.cls.add(k);else this.cls.delete(k)},add:k=>this.cls.add(k),remove:k=>this.cls.delete(k)};}
+constructor(id=''){this.id=id;this.value='';this.children=[];this.style={};this.dataset={};this.clientWidth=380;this.clientHeight=300;this.scrollTop=0;this.scrollHeight=1200;this.width=384;this.height=160;this.cls=new Set();this.classList={toggle:(k,on)=>{const enabled=on??!this.cls.has(k);if(enabled)this.cls.add(k);else this.cls.delete(k);return enabled;},add:k=>this.cls.add(k),remove:k=>this.cls.delete(k),contains:k=>this.cls.has(k)};}
 append(...x){this.children.push(...x)} replaceChildren(...x){this.children=x} add(x){this.children.push(x)} setAttribute(k,v){this[k]=v} addEventListener(){} get selectedOptions(){return this.children.filter(x=>x.value===this.value)} getBoundingClientRect(){return {left:0,top:0,bottom:300,width:380,height:300}} setPointerCapture(){} scrollBy(o){this.scrollTop+=o.top} click(){this.onclick?.({target:this})}
 getContext(){return new Proxy({measureText:s=>({width:String(s).length*8}),getImageData:(x,y,w,h)=>({data:new Uint8Array(w*h*4)})},{get:(o,k)=>k in o?o[k]:(()=>{}),set:(o,k,v)=>(o[k]=v,true)})}
 querySelectorAll(selector){const all=this.children.flatMap(x=>x instanceof Fake?[x,...x.querySelectorAll(selector)]:[]);return selector==='[data-field]'?all.filter(x=>x.dataset.field):all;}
 }
 const ids=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(x=>[x[1],new Fake(x[1])]));
-const tabs=['edit','data','paper','printer','diag','updates'].map(tab=>{const b=new Fake();b.dataset={tab};return b});
+const tabs=['edit','data','paper','print','printer','diag','updates'].map(tab=>{const b=new Fake();b.dataset={tab};return b});
 const foot=new Fake();
-const dom={documentElement:new Fake(),body:new Fake(),getElementById:id=>ids[id]??(()=>{throw Error('Missing '+id)})(),querySelector:s=>s==='footer'?foot:null,querySelectorAll:s=>s==='[data-tab]'?tabs:s==='.tab'?['home','edit','data','paper','printer','diag','updates'].map(x=>ids[x]):[],createElement:()=>new Fake(),createTextNode:t=>t};
+const dom={documentElement:new Fake(),body:new Fake(),getElementById:id=>ids[id]??(()=>{throw Error('Missing '+id)})(),querySelector:s=>s==='footer'?foot:null,querySelectorAll:s=>s==='[data-tab]'?tabs:s==='.tab'?['home','edit','data','paper','print','printer','diag','updates'].map(x=>ids[x]):[],createElement:()=>new Fake(),createTextNode:t=>t};
 function Option(t,v){this.text=t;this.value=v}
 const api=new Function('document','window','localStorage','Option','requestAnimationFrame','Path2D','prompt','confirm','AndroidBLE','setInterval',scripts.join('\n')+'\nreturn {getDoc:()=>doc,printer,library,openProject,job,showTab,moveSpeedFrames};')(dom,{addEventListener(){}},{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},Option,fn=>fn(),class{},()=> 'Test',()=>true,undefined,()=>0);
 assert.equal(ids.home.cls.has('hidden'),false);
@@ -213,6 +212,8 @@ sized.keepRatio=false;resize(sized,'h',10);assert.equal(sized.w,40);assert.equal
 resize(sized,'w',80,true);assert.equal(sized.h,20);assert.equal(sized.size,16);
 const tall={type:'image',w:1,h:100};resize(tall,'w',150);assert.equal(tall.w,1.5);assert.equal(tall.h,150);
 const tiny={type:'icon',w:10,h:20};resize(tiny,'h',.01);assert.equal(tiny.w,.125);assert.equal(tiny.h,.25);
+const fixed={type:'icon',w:10,h:20,positionLocked:true};resize(fixed,'w',20,true);assert.equal(fixed.w,10);assert.equal(fixed.h,20);
+const zoomBefore=api.job([{text:'Test',nr:1}]);ids.zoomIn.click();assert.deepEqual(api.job([{text:'Test',nr:1}]),zoomBefore);assert.ok(api.getDoc().viewZoom>1);ids.zoomFit.click();
 assert.equal(dom.documentElement['data-theme'],'dark');ids.themeToggle.click();assert.equal(dom.documentElement['data-theme'],'light');ids.themeToggle.click();
 console.log('PASS: proportional geometry and font scaling, unlocked dimensions, forced uniform scaling, size limits and theme switch');
 
@@ -233,6 +234,7 @@ console.log('PASS: proportional geometry and font scaling, unlocked dimensions, 
   const poll=run.pollPaperStatus();assert.equal(diagnostics.length,1);assert.equal(run.getPolling(),true);
   assert.equal(run.getBusy(),false);
   ids.newProject.click();ids.printOne.click();assert.equal(run.getBusy(),true);
+  assert.equal(ids.print.cls.has('hidden'),false);assert.equal(ids.edit.cls.has('hidden'),true);
   assert.equal(run.getPending(),null);assert.equal(sent.length,0); // wait for write, not A3 reply
   await ticks[0]();assert.equal(diagnostics.length,1); // print owns the transport
   win.bleDiagDone(true,'');await poll;await flush();assert.equal(sent.length,1);
