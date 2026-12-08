@@ -1,6 +1,6 @@
 # LabelPrint X6h
 
-Android v0.3.12 - offline editor for X6h BLE thermal label printer.
+Android v0.3.13 - offline editor for X6h BLE thermal label printer.
 
 - 83 monochrome vector cliparts, 16 frame styles, 12 line styles.
 - Persistent selection and drag; tap list to lock, unlock to select on canvas.
@@ -52,3 +52,5 @@ Use the padlock beside the object list to lock or unlock the selected object's p
 Mobile layout verification now uses touch-enabled Chrome emulation at 320/360/390 CSS px (including 320x568, 360x640 and 360x800), high-density screenshots, touch selection and real input events. Tests require the text input and geometry inputs to be fully inside the visible inspector. A focused-input/viewport-resize scenario checks keyboard space handling with Visual Viewport resize events. These are emulated browser tests, not a physical Android keyboard/device test. Phone screenshots are retained as a separate GitHub Actions artifact for review. Existing printing, BLE, counters, barcode and lock suites remain enabled.
 
 0.3.12: the fixed-label preview panel follows the label's aspect ratio instead of reserving an unnecessarily tall empty canvas. Short labels return vertical space to properties. Tall and rotated labels stay bounded so the inspector remains usable; continuous paper and full preview retain their existing layouts. This changes only the viewport, not media dimensions or print output. Browser tests check 3–150 mm labels, portrait/landscape, the small gap around the rendered label, extra inspector space for short labels, and switching back to continuous paper.
+
+0.3.13: restored a dedicated read-only canvas on the Print tab. Browse one label, repeated copies or TXT series before sending; each preview resolves the correct record, serial and project copy number. During sending the canvas follows BLE progress using the same frozen project, timestamp and values as the print job. Completed and interrupted jobs keep their actual preview until selecting the next job. Long continuous-paper previews remain tiled. Browser tests inspect canvas text and bitmap changes, native progress callbacks, successful/interrupted jobs, counters and bounded long-roll rendering. This shows transmission progress; physical printer completion is not acknowledged.

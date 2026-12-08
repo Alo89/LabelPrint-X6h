@@ -217,6 +217,14 @@ const zoomBefore=api.job([{text:'Test',nr:1}]);ids.zoomIn.click();assert.deepEqu
 assert.equal(dom.documentElement['data-theme'],'dark');ids.themeToggle.click();assert.equal(dom.documentElement['data-theme'],'light');ids.themeToggle.click();
 console.log('PASS: proportional geometry and font scaling, unlocked dimensions, forced uniform scaling, size limits and theme switch');
 
+const previewLine=editor.split('\n').find(l=>l.startsWith('function previewPlan('));
+const planCopy=new Function(previewLine+'\nreturn previewPlan;')();
+assert.deepEqual(planCopy(['A','B','C'],'series',0,2,2,100,9,3),{index:3,total:4,item:{text:'C',nr:3,serial:103,printed:13}});
+assert.deepEqual(planCopy(['A','B'],'copies',1,1,3,7,20,1),{index:1,total:3,item:{text:'B',nr:2,serial:8,printed:22}});
+assert.deepEqual(planCopy(['A','B'],'one',1,1,99,7,20,9),{index:0,total:1,item:{text:'B',nr:2,serial:7,printed:21}});
+assert.deepEqual(planCopy([],'series',0,1,2,1,0,1),{index:1,total:2,item:{text:'',nr:1,serial:2,printed:2}});
+console.log('PASS: print-preview planning for series start, repeated copies, one label, empty data and independent counters');
+
 // Exercise the real editor with a deferred Android BLE bridge, including the
 // window between starting a diagnostic write and receiving its GATT callback.
 (async()=>{
